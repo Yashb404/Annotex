@@ -1,0 +1,35 @@
+import rateLimit from 'express-rate-limit';
+import { config } from '../config';
+
+/**
+ * Rate limiting middleware to prevent abuse
+ */
+export const rateLimiter = rateLimit({
+  windowMs: config.rateLimit.windowMs,
+  max: config.rateLimit.maxRequests,
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again later.',
+    timestamp: new Date().toISOString(),
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => {
+    // Skip rate limiting for health check
+    return req.path === '/health';
+  },
+});
+
+/**
+ * Stricter rate limiter for authentication endpoints
+ */
+export const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // Limit each IP to 5 requests per windowMs
+  message: {
+    success: false,
+    message: 'Too many authentication attempts, please try again later.',
+    timestamp: new Date().toISOString(),
+  },
+  skipSuccessfulRequests: true,
+});

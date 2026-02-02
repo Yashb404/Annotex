@@ -1,0 +1,68 @@
+import compression from 'compression';
+import cors from 'cors';
+import express, { Application, Request, Response } from 'express';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import swaggerUi from 'swagger-ui-express';
+import { config } from './config';
+import { morganStream } from './config/logger';
+import { swaggerSpec } from './config/swagger';
+import { errorHandler } from './middlewares/errorHandler';
+import { notFoundHandler } from './middlewares/notFoundHandler';
+import { rateLimiter } from './middlewares/rateLimiter';
+import routes from './routes';
+
+/**
+ * Initialize Express application with all middleware and routes
+ */
+export function initializeApp(app: Application): void {
+  // Security middleware
+  app.use(helmet());
+  
+  // CORS configuration
+  app.use(cors({
+    origin: config.cors.origin,
+    credentials: true,
+    optionsSuccessStatus: 200
+  }));
+
+  // Compression middleware
+  app.use(compression());
+
+  // Body parsing middleware
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  // HTTP request logger
+  if (config.env !== 'test') {
+    app.use(morgan('combined', { stream: morganStream }));
+  }
+
+  // Rate limiting
+  app.use(rateLimiter);
+
+  // Health check endpoint
+  app.get('/health', (req: Request, res: Response) => {
+    res.status(200).json({
+      status: 'healthy',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+      environment: config.env
+    });
+  });
+
+  // API Documentation
+  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+    explorer: true,
+    customCss: '.swagger-ui .topbar { display: none }'
+  }));
+
+  // API routes
+  app.use(`/api/${config.apiVersion}`, routes);
+
+  // 404 handler
+  app.use(notFoundHandler);
+
+  // Global error handler
+  app.use(errorHandler);
+}

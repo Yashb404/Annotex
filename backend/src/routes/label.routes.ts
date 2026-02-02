@@ -1,0 +1,104 @@
+import { Router } from 'express';
+import { body, param } from 'express-validator';
+import { LabelController } from '../controllers/label.controller';
+import { authenticate, authorize } from '../middlewares/auth';
+import { validate } from '../middlewares/validation';
+import { UserRole } from '../types';
+
+const router = Router();
+const labelController = new LabelController();
+
+/**
+ * @swagger
+ * /labels:
+ *   post:
+ *     summary: Submit a label for a task
+ *     tags: [Labels]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - taskId
+ *               - value
+ *             properties:
+ *               taskId:
+ *                 type: string
+ *               value:
+ *                 type: string
+ *               confidence:
+ *                 type: number
+ *               timeSpentSeconds:
+ *                 type: integer
+ *     responses:
+ *       201:
+ *         description: Label submitted successfully
+ */
+router.post(
+  '/',
+  authenticate,
+  authorize(UserRole.CONTRIBUTOR, UserRole.VALIDATOR),
+  validate([
+    body('taskId').isUUID(),
+    body('value').trim().notEmpty(),
+    body('confidence').optional().isFloat({ min: 0, max: 1 }),
+    body('timeSpentSeconds').optional().isInt({ min: 0 }),
+  ]),
+  labelController.submitLabel
+);
+
+/**
+ * @swagger
+ * /labels/{id}:
+ *   get:
+ *     summary: Get label by ID
+ *     tags: [Labels]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Label details
+ */
+router.get(
+  '/:id',
+  authenticate,
+  validate([param('id').isUUID()]),
+  labelController.getLabelById
+);
+
+/**
+ * @swagger
+ * /labels/task/{taskId}:
+ *   get:
+ *     summary: Get all labels for a task
+ *     tags: [Labels]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: taskId
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: List of labels for the task
+ */
+router.get(
+  '/task/:taskId',
+  authenticate,
+  validate([param('taskId').isUUID()]),
+  labelController.getTaskLabels
+);
+
+export default router;

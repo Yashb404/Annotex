@@ -1,0 +1,127 @@
+import { Router } from 'express';
+import { body, param } from 'express-validator';
+import { UserController } from '../controllers/user.controller';
+import { authenticate, authorize } from '../middlewares/auth';
+import { validate } from '../middlewares/validation';
+import { UserRole } from '../types';
+
+const router = Router();
+const userController = new UserController();
+
+/**
+ * @swagger
+ * /users:
+ *   get:
+ *     summary: Get all users (Admin only)
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: List of users
+ */
+router.get('/', authenticate, authorize(UserRole.ADMIN), userController.getAllUsers);
+
+/**
+ * @swagger
+ * /users/{id}:
+ *   get:
+ *     summary: Get user by ID
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: User details
+ */
+router.get(
+  '/:id',
+  authenticate,
+  validate([param('id').isUUID()]),
+  userController.getUserById
+);
+
+/**
+ * @swagger
+ * /users/{id}:
+ *   put:
+ *     summary: Update user profile
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               firstName:
+ *                 type: string
+ *               lastName:
+ *                 type: string
+ *               walletAddress:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: User updated successfully
+ */
+router.put(
+  '/:id',
+  authenticate,
+  validate([
+    param('id').isUUID(),
+    body('firstName').optional().trim().isLength({ max: 100 }),
+    body('lastName').optional().trim().isLength({ max: 100 }),
+    body('walletAddress').optional().isEthereumAddress(),
+  ]),
+  userController.updateUser
+);
+
+/**
+ * @swagger
+ * /users/{id}/stats:
+ *   get:
+ *     summary: Get user statistics
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: User statistics
+ */
+router.get(
+  '/:id/stats',
+  authenticate,
+  validate([param('id').isUUID()]),
+  userController.getUserStats
+);
+
+export default router;
