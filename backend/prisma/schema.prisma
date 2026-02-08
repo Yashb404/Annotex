@@ -1,0 +1,114 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CONTRIBUTOR
+  ADMIN
+}
+
+// Task lifecycle status
+enum TaskStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+// Submission validation status for quality tracking
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Payout status for blockchain tracking
+enum PayoutStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id             Int          @id @default(autoincrement())
+  role           Role         @default(CONTRIBUTOR)
+  wallet_address String       @unique
+  total_earnings Float        @default(0.0)
+  reputation     Int          @default(500) // Quality metric for contributors
+  createdAt      DateTime     @default(now())
+  
+  // Relations
+  submissions    Submission[]
+  payouts        Payout[]
+  createdTasks   Task[]       @relation("AdminTasks")
+}
+
+model Task {
+  id                Int          @id @default(autoincrement())
+  title             String
+  dataset_reference String       // URL to dataset (e.g., S3 bucket path)
+  label_type        String       // e.g., "classification", "text_annotation"
+  reward_amount     Float        // Reward in crypto per accepted label
+  status            TaskStatus   @default(ACTIVE)
+  createdAt         DateTime     @default(now())
+  
+  // Validation Rules
+  min_submissions   Int          @default(3)   // Majority voting threshold
+  agreement_req     Float        @default(0.66) // % consensus required
+  
+  // Relations
+  admin_id          Int
+  admin             User         @relation("AdminTasks", fields: [admin_id], references: [id])
+  options           Option[]
+  submissions       Submission[]
+}
+
+model Option {
+  id          Int          @id @default(autoincrement())
+  text        String       // Label text e.g., "Cat", "Dog"
+  task_id     Int
+  task        Task         @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  submissions Submission[]
+}
+
+model Submission {
+  id             Int              @id @default(autoincrement())
+  user_id        Int
+  task_id        Int
+  option_id      Int
+  value          String?          // For free-form text annotation
+  time_taken     Int              // In seconds, for anomaly detection
+  status         SubmissionStatus @default(PENDING)
+  validation_score Float?         // Confidence based on majority agreement
+  createdAt      DateTime         @default(now())
+
+  // Relations
+  contributor    User             @relation(fields: [user_id], references: [id])
+  task           Task             @relation(fields: [task_id], references: [id])
+  option         Option           @relation(fields: [option_id], references: [id])
+
+  // v7 Performance Indexing for aggregation queries
+  @@index([task_id, status])
+}
+
+model Payout {
+  id                    Int          @id @default(autoincrement())
+  user_id               Int
+  amount                Float
+  transaction_reference String       @unique // Blockchain transaction hash
+  status                PayoutStatus @default(PENDING)
+  timestamp             DateTime     @default(now())
+
+  // Relations
+  user                  User         @relation(fields: [user_id], references: [id])
+}

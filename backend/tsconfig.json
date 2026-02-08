@@ -1,17 +1,18 @@
 {
+  
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "commonjs",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2023",
+    "strict": true,
+    "esModuleInterop": true,
     "lib": ["ES2022"],
     "outDir": "./dist",
     "rootDir": "./src",
     "removeComments": true,
-    "strict": true,
-    "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
-    "moduleResolution": "node",
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
@@ -34,6 +35,7 @@
       "@types/*": ["src/types/*"]
     }
   },
+  
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
 }
