@@ -1,7 +1,7 @@
 import express, { Application } from 'express';
 import 'reflect-metadata';
 import { initializeApp } from './app';
-import { AppDataSource } from './config/database';
+import { prisma, disconnectPrisma } from './config/prisma';
 import { logger } from './config/logger';
 
 const PORT = process.env.PORT || 5000;
@@ -11,9 +11,9 @@ const PORT = process.env.PORT || 5000;
  */
 async function bootstrap(): Promise<void> {
   try {
-    // Initialize database connection
-    await AppDataSource.initialize();
-    logger.info('Database connection established successfully');
+    // Test Prisma connection
+    await prisma.$queryRaw`SELECT 1`;
+    logger.info('Prisma database connection established successfully');
 
     // Create Express app
     const app: Application = express();
@@ -35,7 +35,7 @@ async function bootstrap(): Promise<void> {
         logger.info('HTTP server closed');
         
         try {
-          await AppDataSource.destroy();
+          await disconnectPrisma();
           logger.info('Database connection closed');
           process.exit(0);
         } catch (error) {
@@ -62,3 +62,4 @@ async function bootstrap(): Promise<void> {
 
 // Start the application
 bootstrap();
+

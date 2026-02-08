@@ -8,7 +8,7 @@
     "esModuleInterop": true,
     "lib": ["ES2022"],
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "removeComments": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -36,6 +36,6 @@
     }
   },
   
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "generated/**/*"],
   "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
 }
