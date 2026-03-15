@@ -13,102 +13,107 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Role {
-  CONTRIBUTOR
-  ADMIN
-}
-
-// Task lifecycle status
-enum TaskStatus {
-  ACTIVE
-  PAUSED
-  COMPLETED
-}
-
-// Submission validation status for quality tracking
-enum SubmissionStatus {
-  PENDING
-  APPROVED
-  REJECTED
-}
-
-// Payout status for blockchain tracking
-enum PayoutStatus {
-  PENDING
-  SUCCESS
-  FAILED
-}
-
 model User {
-  id             Int          @id @default(autoincrement())
-  role           Role         @default(CONTRIBUTOR)
-  wallet_address String       @unique
-  total_earnings Float        @default(0.0)
-  reputation     Int          @default(500) // Quality metric for contributors
-  createdAt      DateTime     @default(now())
-  
-  // Relations
-  submissions    Submission[]
-  payouts        Payout[]
-  createdTasks   Task[]       @relation("AdminTasks")
+  id             String        @id @default(uuid()) @db.Uuid
+  email          String        @unique
+  password       String
+  firstName      String
+  lastName       String
+  role           String        @default("contributor")
+  walletAddress  String?       @unique
+  isActive       Boolean       @default(true)
+  totalEarnings  Float         @default(0)
+  tasksCompleted Int           @default(0)
+  accuracyRate   Float         @default(0)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tasks          Task[]        @relation("TaskAssignee")
+  datasets       Dataset[]
+  labels         Label[]
+  transactions   Transaction[]
+
+  @@map("users")
+}
+
+model Dataset {
+  id              String        @id @default(uuid()) @db.Uuid
+  name            String
+  description     String?
+  format          String
+  filePath        String
+  totalRecords    Int           @default(0)
+  labeledRecords  Int           @default(0)
+  schema          Json?
+  validationRules Json?
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  createdById     String        @db.Uuid
+
+  createdBy       User          @relation(fields: [createdById], references: [id])
+  tasks           Task[]
+
+  @@map("datasets")
 }
 
 model Task {
-  id                Int          @id @default(autoincrement())
-  title             String
-  dataset_reference String       // URL to dataset (e.g., S3 bucket path)
-  label_type        String       // e.g., "classification", "text_annotation"
-  reward_amount     Float        // Reward in crypto per accepted label
-  status            TaskStatus   @default(ACTIVE)
-  createdAt         DateTime     @default(now())
-  
-  // Validation Rules
-  min_submissions   Int          @default(3)   // Majority voting threshold
-  agreement_req     Float        @default(0.66) // % consensus required
-  
-  // Relations
-  admin_id          Int
-  admin             User         @relation("AdminTasks", fields: [admin_id], references: [id])
-  options           Option[]
-  submissions       Submission[]
+  id                 String        @id @default(uuid()) @db.Uuid
+  title              String
+  description        String
+  status             String        @default("pending")
+  reward             Float
+  requiredLabels     Int           @default(3)
+  submittedLabels    Int           @default(0)
+  consensusThreshold Float         @default(0.7)
+  metadata           Json?
+  completedAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  datasetId          String        @db.Uuid
+  assignedToId       String?       @db.Uuid
+
+  dataset            Dataset       @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  assignedTo         User?         @relation("TaskAssignee", fields: [assignedToId], references: [id])
+  labels             Label[]
+
+  @@map("tasks")
 }
 
-model Option {
-  id          Int          @id @default(autoincrement())
-  text        String       // Label text e.g., "Cat", "Dog"
-  task_id     Int
-  task        Task         @relation(fields: [task_id], references: [id], onDelete: Cascade)
-  submissions Submission[]
+model Label {
+  id              String        @id @default(uuid()) @db.Uuid
+  value           String
+  confidence      Float         @default(1)
+  isAccepted      Boolean       @default(false)
+  isRejected      Boolean       @default(false)
+  rejectionReason String?
+  timeSpentSeconds Int          @default(0)
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  taskId          String        @db.Uuid
+  contributorId   String        @db.Uuid
+
+  task            Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  contributor     User          @relation(fields: [contributorId], references: [id])
+
+  @@map("labels")
 }
 
-model Submission {
-  id             Int              @id @default(autoincrement())
-  user_id        Int
-  task_id        Int
-  option_id      Int
-  value          String?          // For free-form text annotation
-  time_taken     Int              // In seconds, for anomaly detection
-  status         SubmissionStatus @default(PENDING)
-  validation_score Float?         // Confidence based on majority agreement
-  createdAt      DateTime         @default(now())
+model Transaction {
+  id              String        @id @default(uuid()) @db.Uuid
+  amount          Float
+  status          String        @default("pending")
+  transactionHash String?
+  toAddress       String
+  fromAddress     String?
+  description     String?
+  errorMessage    String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  completedAt     DateTime?
+  userId          String        @db.Uuid
 
-  // Relations
-  contributor    User             @relation(fields: [user_id], references: [id])
-  task           Task             @relation(fields: [task_id], references: [id])
-  option         Option           @relation(fields: [option_id], references: [id])
+  user            User          @relation(fields: [userId], references: [id])
 
-  // v7 Performance Indexing for aggregation queries
-  @@index([task_id, status])
-}
-
-model Payout {
-  id                    Int          @id @default(autoincrement())
-  user_id               Int
-  amount                Float
-  transaction_reference String       @unique // Blockchain transaction hash
-  status                PayoutStatus @default(PENDING)
-  timestamp             DateTime     @default(now())
-
-  // Relations
-  user                  User         @relation(fields: [user_id], references: [id])
+  @@map("transactions")
 }

@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { AppError, asyncHandler } from '../middlewares/errorHandler';
 import { DatasetService } from '../services/dataset.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class DatasetController {
   /**
    * Get all datasets
    */
-  getAllDatasets = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getAllDatasets = asyncHandler(async (req: Request, res: Response) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
 
@@ -32,7 +32,7 @@ export class DatasetController {
   /**
    * Upload a new dataset
    */
-  uploadDataset = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  uploadDataset = asyncHandler(async (req: Request, res: Response) => {
     if (!req.file) {
       throw new AppError('No file uploaded', 400);
     }
@@ -58,7 +58,7 @@ export class DatasetController {
   /**
    * Get dataset by ID
    */
-  getDatasetById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getDatasetById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const dataset = await this.datasetService.getDatasetById(id);
 
@@ -75,7 +75,7 @@ export class DatasetController {
   /**
    * Delete dataset
    */
-  deleteDataset = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  deleteDataset = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     await this.datasetService.deleteDataset(id);
 

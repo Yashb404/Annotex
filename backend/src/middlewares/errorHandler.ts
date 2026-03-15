@@ -24,7 +24,7 @@ export const errorHandler = (
   err: Error | AppError,
   req: Request,
   res: Response,
-  next: NextFunction
+  _next: NextFunction
 ): void => {
   const error = err as AppError;
   const statusCode = error.statusCode || 500;

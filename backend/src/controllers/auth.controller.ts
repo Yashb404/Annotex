@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
 import { AuthService } from '../services/auth.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class AuthController {
   /**
    * Register a new user
    */
-  register = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  register = asyncHandler(async (req: Request, res: Response) => {
     const userData = req.body;
     const result = await this.authService.register(userData);
 
@@ -30,7 +30,7 @@ export class AuthController {
   /**
    * Login user
    */
-  login = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  login = asyncHandler(async (req: Request, res: Response) => {
     const { email, password } = req.body;
     const result = await this.authService.login(email, password);
 
@@ -47,7 +47,7 @@ export class AuthController {
   /**
    * Refresh access token
    */
-  refreshToken = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  refreshToken = asyncHandler(async (req: Request, res: Response) => {
     const { refreshToken } = req.body;
     const result = await this.authService.refreshToken(refreshToken);
 
@@ -64,7 +64,7 @@ export class AuthController {
   /**
    * Get current user profile
    */
-  getCurrentUser = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getCurrentUser = asyncHandler(async (req: Request, res: Response) => {
     const userId = req.userId!;
     const user = await this.authService.getUserProfile(userId);
 

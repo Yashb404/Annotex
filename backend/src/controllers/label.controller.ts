@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
 import { LabelService } from '../services/label.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class LabelController {
   /**
    * Submit a label for a task
    */
-  submitLabel = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  submitLabel = asyncHandler(async (req: Request, res: Response) => {
     const labelData = {
       ...req.body,
       contributorId: req.userId!,
@@ -34,7 +34,7 @@ export class LabelController {
   /**
    * Get label by ID
    */
-  getLabelById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getLabelById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const label = await this.labelService.getLabelById(id);
 
@@ -51,7 +51,7 @@ export class LabelController {
   /**
    * Get all labels for a specific task
    */
-  getTaskLabels = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getTaskLabels = asyncHandler(async (req: Request, res: Response) => {
     const { taskId } = req.params;
     const labels = await this.labelService.getTaskLabels(taskId);
 
