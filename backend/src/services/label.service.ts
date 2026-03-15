@@ -1,16 +1,10 @@
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { Label } from '../models/Label';
-import { Task } from '../models/Task';
-import { User } from '../models/User';
 import { TaskStatus } from '../types';
 import { ValidationService } from './validation.service';
 
 export class LabelService {
-  private labelRepository = AppDataSource.getRepository(Label);
-  private taskRepository = AppDataSource.getRepository(Task);
-  private userRepository = AppDataSource.getRepository(User);
   private validationService = new ValidationService();
 
   /**
@@ -25,9 +19,9 @@ export class LabelService {
     metadata?: Record<string, any>;
   }) {
     // Verify task exists and is in progress
-    const task = await this.taskRepository.findOne({
+    const task = await prisma.task.findUnique({
       where: { id: labelData.taskId },
-      relations: ['labels'],
+      include: { labels: true },
     });
 
     if (!task) {
@@ -39,7 +33,7 @@ export class LabelService {
     }
 
     // Check if user already submitted a label for this task
-    const existingLabel = await this.labelRepository.findOne({
+    const existingLabel = await prisma.label.findFirst({
       where: {
         taskId: labelData.taskId,
         contributorId: labelData.contributorId,
@@ -51,18 +45,35 @@ export class LabelService {
     }
 
     // Create label
-    const label = this.labelRepository.create(labelData);
-    await this.labelRepository.save(label);
+    const label = await prisma.label.create({
+      data: {
+        taskId: labelData.taskId,
+        contributorId: labelData.contributorId,
+        value: labelData.value,
+        confidence: labelData.confidence,
+        timeSpentSeconds: labelData.timeSpentSeconds,
+        metadata: labelData.metadata,
+      },
+    });
 
     // Update task submitted labels count
-    task.submittedLabels += 1;
-    await this.taskRepository.save(task);
+    const updatedTask = await prisma.task.update({
+      where: { id: task.id },
+      data: {
+        submittedLabels: { increment: 1 },
+      },
+      select: {
+        id: true,
+        submittedLabels: true,
+        requiredLabels: true,
+      },
+    });
 
     logger.info(`Label submitted for task ${labelData.taskId} by user ${labelData.contributorId}`);
 
     // Check if we have enough labels for validation
-    if (task.submittedLabels >= task.requiredLabels) {
-      await this.validationService.validateTask(task.id);
+    if (updatedTask.submittedLabels >= updatedTask.requiredLabels) {
+      await this.validationService.validateTask(updatedTask.id);
     }
 
     return label;
@@ -72,9 +83,12 @@ export class LabelService {
    * Get label by ID
    */
   async getLabelById(labelId: string) {
-    const label = await this.labelRepository.findOne({
+    const label = await prisma.label.findUnique({
       where: { id: labelId },
-      relations: ['task', 'contributor'],
+      include: {
+        task: true,
+        contributor: true,
+      },
     });
 
     if (!label) {
@@ -88,10 +102,10 @@ export class LabelService {
    * Get all labels for a task
    */
   async getTaskLabels(taskId: string) {
-    const labels = await this.labelRepository.find({
+    const labels = await prisma.label.findMany({
       where: { taskId },
-      relations: ['contributor'],
-      order: { createdAt: 'DESC' },
+      include: { contributor: true },
+      orderBy: { createdAt: 'desc' },
     });
 
     return labels;
@@ -101,44 +115,58 @@ export class LabelService {
    * Update label acceptance status
    */
   async updateLabelStatus(labelId: string, isAccepted: boolean, rejectionReason?: string) {
-    const label = await this.labelRepository.findOne({
+    const label = await prisma.label.findUnique({
       where: { id: labelId },
-      relations: ['contributor'],
+      include: {
+        contributor: true,
+      },
     });
 
     if (!label) {
       throw new AppError('Label not found', 404);
     }
 
-    label.isAccepted = isAccepted;
-    label.isRejected = !isAccepted;
-    if (rejectionReason) {
-      label.rejectionReason = rejectionReason;
-    }
-
-    await this.labelRepository.save(label);
+    const updatedLabel = await prisma.label.update({
+      where: { id: labelId },
+      data: {
+        isAccepted,
+        isRejected: !isAccepted,
+        rejectionReason: rejectionReason ?? null,
+      },
+      include: {
+        contributor: true,
+      },
+    });
 
     // Update contributor statistics
     if (isAccepted) {
-      const contributor = label.contributor;
-      contributor.tasksCompleted += 1;
+      const contributor = updatedLabel.contributor;
+      await prisma.user.update({
+        where: { id: contributor.id },
+        data: {
+          tasksCompleted: { increment: 1 },
+        },
+      });
 
       // Recalculate accuracy rate
-      const totalLabels = await this.labelRepository.count({
+      const totalLabels = await prisma.label.count({
         where: { contributorId: contributor.id },
       });
 
-      const acceptedLabels = await this.labelRepository.count({
+      const acceptedLabels = await prisma.label.count({
         where: { contributorId: contributor.id, isAccepted: true },
       });
 
-      contributor.accuracyRate = totalLabels > 0 ? (acceptedLabels / totalLabels) * 100 : 0;
-
-      await this.userRepository.save(contributor);
+      await prisma.user.update({
+        where: { id: contributor.id },
+        data: {
+          accuracyRate: totalLabels > 0 ? (acceptedLabels / totalLabels) * 100 : 0,
+        },
+      });
     }
 
     logger.info(`Label ${labelId} ${isAccepted ? 'accepted' : 'rejected'}`);
 
-    return label;
+    return updatedLabel;
   }
 }

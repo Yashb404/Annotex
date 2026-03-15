@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
 import { UserService } from '../services/user.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class UserController {
   /**
    * Get all users with pagination
    */
-  getAllUsers = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getAllUsers = asyncHandler(async (req: Request, res: Response) => {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
 
@@ -32,7 +32,7 @@ export class UserController {
   /**
    * Get user by ID
    */
-  getUserById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getUserById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const user = await this.userService.getUserById(id);
 
@@ -49,7 +49,7 @@ export class UserController {
   /**
    * Update user profile
    */
-  updateUser = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  updateUser = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const updateData = req.body;
     const user = await this.userService.updateUser(id, updateData, req.userId!);
@@ -67,7 +67,7 @@ export class UserController {
   /**
    * Get user statistics
    */
-  getUserStats = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getUserStats = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const stats = await this.userService.getUserStats(id);
 

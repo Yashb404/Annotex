@@ -1,21 +1,16 @@
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { Label } from '../models/Label';
-import { Task } from '../models/Task';
 import { TaskStatus, ValidationResult } from '../types';
 
 export class ValidationService {
-  private taskRepository = AppDataSource.getRepository(Task);
-  private labelRepository = AppDataSource.getRepository(Label);
-
   /**
    * Validate a task using majority voting
    */
   async validateTask(taskId: string): Promise<ValidationResult> {
-    const task = await this.taskRepository.findOne({
+    const task = await prisma.task.findUnique({
       where: { id: taskId },
-      relations: ['labels'],
+      include: { labels: true },
     });
 
     if (!task) {
@@ -55,24 +50,35 @@ export class ValidationService {
 
     // Update label acceptance status
     for (const label of labels) {
-      if (label.value === majorityLabel && consensusReached) {
-        label.isAccepted = true;
-      } else {
-        label.isRejected = true;
-        label.rejectionReason = 'Does not match consensus';
-      }
-      await this.labelRepository.save(label);
+      await prisma.label.update({
+        where: { id: label.id },
+        data:
+          label.value === majorityLabel && consensusReached
+            ? {
+                isAccepted: true,
+                isRejected: false,
+                rejectionReason: null,
+              }
+            : {
+                isAccepted: false,
+                isRejected: true,
+                rejectionReason: 'Does not match consensus',
+              },
+      });
     }
 
     // Update task status
-    if (consensusReached) {
-      task.status = TaskStatus.VALIDATED;
-      task.completedAt = new Date();
-    } else {
-      task.status = TaskStatus.REJECTED;
-    }
-
-    await this.taskRepository.save(task);
+    await prisma.task.update({
+      where: { id: taskId },
+      data: consensusReached
+        ? {
+            status: TaskStatus.VALIDATED,
+            completedAt: new Date(),
+          }
+        : {
+            status: TaskStatus.REJECTED,
+          },
+    });
 
     logger.info(
       `Task ${taskId} validated. Consensus: ${consensusReached}, Score: ${consensusScore.toFixed(2)}`
@@ -90,7 +96,7 @@ export class ValidationService {
    * Calculate inter-annotator agreement (Cohen's Kappa)
    */
   async calculateInterAnnotatorAgreement(taskId: string): Promise<number> {
-    const labels = await this.labelRepository.find({
+    const labels = await prisma.label.findMany({
       where: { taskId },
     });
 

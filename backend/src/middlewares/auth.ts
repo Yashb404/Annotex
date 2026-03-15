@@ -1,8 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
-import { AppDataSource } from '../config/database';
-import { User } from '../models/User';
+import { prisma } from '../config/prisma';
 import { JwtPayload, UserRole } from '../types';
 import { AppError } from './errorHandler';
 
@@ -11,7 +10,7 @@ import { AppError } from './errorHandler';
  */
 export const authenticate = async (
   req: Request,
-  res: Response,
+  _res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
@@ -28,10 +27,15 @@ export const authenticate = async (
     const decoded = jwt.verify(token, config.jwt.secret) as JwtPayload;
 
     // Get user from database
-    const userRepository = AppDataSource.getRepository(User);
-    const user = await userRepository.findOne({ 
+    const user = await prisma.user.findUnique({
       where: { id: decoded.userId },
-      select: ['id', 'email', 'role', 'walletAddress', 'isActive']
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        walletAddress: true,
+        isActive: true,
+      },
     });
 
     if (!user) {
@@ -43,7 +47,10 @@ export const authenticate = async (
     }
 
     // Attach user to request
-    req.user = user;
+    req.user = {
+      ...user,
+      role: user.role as UserRole,
+    };
     req.userId = user.id;
 
     next();
@@ -62,7 +69,7 @@ export const authenticate = async (
  * Authorize user based on roles
  */
 export const authorize = (...roles: UserRole[]) => {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
       throw new AppError('Authentication required', 401);
     }

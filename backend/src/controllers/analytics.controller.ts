@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
 import { AnalyticsService } from '../services/analytics.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class AnalyticsController {
   /**
    * Get dashboard statistics
    */
-  getDashboardStats = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getDashboardStats = asyncHandler(async (_req: Request, res: Response) => {
     const stats = await this.analyticsService.getDashboardStats();
 
     const response: ApiResponse = {
@@ -29,7 +29,7 @@ export class AnalyticsController {
   /**
    * Get user performance metrics
    */
-  getUserPerformance = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getUserPerformance = asyncHandler(async (req: Request, res: Response) => {
     const userId = req.userId!;
     const performance = await this.analyticsService.getUserPerformance(userId);
 
@@ -46,7 +46,7 @@ export class AnalyticsController {
   /**
    * Get quality metrics
    */
-  getQualityMetrics = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getQualityMetrics = asyncHandler(async (_req: Request, res: Response) => {
     const metrics = await this.analyticsService.getQualityMetrics();
 
     const response: ApiResponse = {

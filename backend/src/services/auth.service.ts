@@ -1,15 +1,13 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+import type { SignOptions } from 'jsonwebtoken';
 import { config } from '../config';
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { User } from '../models/User';
 import { JwtPayload, UserRole } from '../types';
 
 export class AuthService {
-  private userRepository = AppDataSource.getRepository(User);
-
   /**
    * Register a new user
    */
@@ -21,7 +19,7 @@ export class AuthService {
     role?: UserRole;
   }) {
     // Check if user already exists
-    const existingUser = await this.userRepository.findOne({
+    const existingUser = await prisma.user.findUnique({
       where: { email: userData.email },
     });
 
@@ -33,24 +31,36 @@ export class AuthService {
     const hashedPassword = await bcrypt.hash(userData.password, 12);
 
     // Create user
-    const user = this.userRepository.create({
-      ...userData,
-      password: hashedPassword,
-      role: userData.role || UserRole.CONTRIBUTOR,
+    const user = await prisma.user.create({
+      data: {
+        email: userData.email,
+        password: hashedPassword,
+        firstName: userData.firstName,
+        lastName: userData.lastName,
+        role: userData.role || UserRole.CONTRIBUTOR,
+      },
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        walletAddress: true,
+        isActive: true,
+        totalEarnings: true,
+        tasksCompleted: true,
+        accuracyRate: true,
+        createdAt: true,
+      },
     });
-
-    await this.userRepository.save(user);
 
     logger.info(`New user registered: ${user.email}`);
 
     // Generate tokens
     const { accessToken, refreshToken } = this.generateTokens(user);
 
-    // Remove password from response
-    const { password, ...userWithoutPassword } = user;
-
     return {
-      user: userWithoutPassword,
+      user,
       accessToken,
       refreshToken,
     };
@@ -61,9 +71,18 @@ export class AuthService {
    */
   async login(email: string, password: string) {
     // Find user with password
-    const user = await this.userRepository.findOne({
+    const user = await prisma.user.findUnique({
       where: { email },
-      select: ['id', 'email', 'password', 'role', 'isActive', 'firstName', 'lastName', 'walletAddress'],
+      select: {
+        id: true,
+        email: true,
+        password: true,
+        role: true,
+        isActive: true,
+        firstName: true,
+        lastName: true,
+        walletAddress: true,
+      },
     });
 
     if (!user) {
@@ -87,7 +106,7 @@ export class AuthService {
     const { accessToken, refreshToken } = this.generateTokens(user);
 
     // Remove password from response
-    const { password: _, ...userWithoutPassword } = user;
+    const { password: _password, ...userWithoutPassword } = user;
 
     return {
       user: userWithoutPassword,
@@ -103,9 +122,14 @@ export class AuthService {
     try {
       const decoded = jwt.verify(refreshToken, config.jwt.refreshSecret) as JwtPayload;
 
-      const user = await this.userRepository.findOne({
+      const user = await prisma.user.findUnique({
         where: { id: decoded.userId },
-        select: ['id', 'email', 'role', 'isActive'],
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          isActive: true,
+        },
       });
 
       if (!user || !user.isActive) {
@@ -125,9 +149,21 @@ export class AuthService {
    * Get user profile
    */
   async getUserProfile(userId: string) {
-    const user = await this.userRepository.findOne({
+    const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: ['id', 'email', 'firstName', 'lastName', 'role', 'walletAddress', 'isActive', 'totalEarnings', 'tasksCompleted', 'accuracyRate', 'createdAt'],
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        walletAddress: true,
+        isActive: true,
+        totalEarnings: true,
+        tasksCompleted: true,
+        accuracyRate: true,
+        createdAt: true,
+      },
     });
 
     if (!user) {
@@ -140,19 +176,19 @@ export class AuthService {
   /**
    * Generate JWT tokens
    */
-  private generateTokens(user: User) {
+  private generateTokens(user: { id: string; email: string; role: string }) {
     const payload: JwtPayload = {
       userId: user.id,
       email: user.email,
-      role: user.role,
+      role: user.role as UserRole,
     };
 
     const accessToken = jwt.sign(payload, config.jwt.secret, {
-      expiresIn: config.jwt.expiresIn,
+      expiresIn: config.jwt.expiresIn as SignOptions['expiresIn'],
     });
 
     const refreshToken = jwt.sign(payload, config.jwt.refreshSecret, {
-      expiresIn: config.jwt.refreshExpiresIn,
+      expiresIn: config.jwt.refreshExpiresIn as SignOptions['expiresIn'],
     });
 
     return { accessToken, refreshToken };

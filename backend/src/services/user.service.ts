@@ -1,27 +1,35 @@
-import { AppDataSource } from '../config/database';
 import { AppError } from '../middlewares/errorHandler';
-import { Label } from '../models/Label';
-import { Transaction } from '../models/Transaction';
-import { User } from '../models/User';
+import { prisma } from '../config/prisma';
 import { UserRole } from '../types';
 
 export class UserService {
-  private userRepository = AppDataSource.getRepository(User);
-  private labelRepository = AppDataSource.getRepository(Label);
-  private transactionRepository = AppDataSource.getRepository(Transaction);
-
   /**
    * Get all users with pagination
    */
   async getAllUsers(page: number = 1, limit: number = 10) {
     const skip = (page - 1) * limit;
 
-    const [users, total] = await this.userRepository.findAndCount({
-      select: ['id', 'email', 'firstName', 'lastName', 'role', 'walletAddress', 'isActive', 'totalEarnings', 'tasksCompleted', 'accuracyRate', 'createdAt'],
-      skip,
-      take: limit,
-      order: { createdAt: 'DESC' },
-    });
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          role: true,
+          walletAddress: true,
+          isActive: true,
+          totalEarnings: true,
+          tasksCompleted: true,
+          accuracyRate: true,
+          createdAt: true,
+        },
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.user.count(),
+    ]);
 
     return {
       users,
@@ -38,9 +46,22 @@ export class UserService {
    * Get user by ID
    */
   async getUserById(userId: string) {
-    const user = await this.userRepository.findOne({
+    const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: ['id', 'email', 'firstName', 'lastName', 'role', 'walletAddress', 'isActive', 'totalEarnings', 'tasksCompleted', 'accuracyRate', 'createdAt', 'updatedAt'],
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        lastName: true,
+        role: true,
+        walletAddress: true,
+        isActive: true,
+        totalEarnings: true,
+        tasksCompleted: true,
+        accuracyRate: true,
+        createdAt: true,
+        updatedAt: true,
+      },
     });
 
     if (!user) {
@@ -53,8 +74,23 @@ export class UserService {
   /**
    * Update user profile
    */
-  async updateUser(userId: string, updateData: Partial<User>, requestingUserId: string) {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+  async updateUser(
+    userId: string,
+    updateData: {
+      email?: string;
+      firstName?: string;
+      lastName?: string;
+      walletAddress?: string | null;
+      password?: string;
+      role?: string;
+      isActive?: boolean;
+      totalEarnings?: number;
+      tasksCompleted?: number;
+      accuracyRate?: number;
+    },
+    requestingUserId: string
+  ) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
 
     if (!user) {
       throw new AppError('User not found', 404);
@@ -62,7 +98,7 @@ export class UserService {
 
     // Users can only update their own profile unless they are admin
     if (userId !== requestingUserId) {
-      const requestingUser = await this.userRepository.findOne({ where: { id: requestingUserId } });
+      const requestingUser = await prisma.user.findUnique({ where: { id: requestingUserId } });
       if (requestingUser?.role !== UserRole.ADMIN) {
         throw new AppError('Unauthorized to update this user', 403);
       }
@@ -71,10 +107,12 @@ export class UserService {
     // Prevent updating sensitive fields
     const { password, role, isActive, totalEarnings, tasksCompleted, accuracyRate, ...safeUpdateData } = updateData;
 
-    Object.assign(user, safeUpdateData);
-    await this.userRepository.save(user);
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: safeUpdateData,
+    });
 
-    const { password: _, ...userWithoutPassword } = user;
+    const { password: _password, ...userWithoutPassword } = updatedUser;
     return userWithoutPassword;
   }
 
@@ -85,25 +123,28 @@ export class UserService {
     const user = await this.getUserById(userId);
 
     // Get label statistics
-    const totalLabels = await this.labelRepository.count({
+    const totalLabels = await prisma.label.count({
       where: { contributorId: userId },
     });
 
-    const acceptedLabels = await this.labelRepository.count({
+    const acceptedLabels = await prisma.label.count({
       where: { contributorId: userId, isAccepted: true },
     });
 
-    const rejectedLabels = await this.labelRepository.count({
+    const rejectedLabels = await prisma.label.count({
       where: { contributorId: userId, isRejected: true },
     });
 
     // Get transaction statistics
-    const totalEarnings = await this.transactionRepository
-      .createQueryBuilder('transaction')
-      .select('SUM(transaction.amount)', 'total')
-      .where('transaction.userId = :userId', { userId })
-      .andWhere('transaction.status = :status', { status: 'completed' })
-      .getRawOne();
+    const totalEarnings = await prisma.transaction.aggregate({
+      where: {
+        userId,
+        status: 'completed',
+      },
+      _sum: {
+        amount: true,
+      },
+    });
 
     // Calculate accuracy rate
     const accuracyRate = totalLabels > 0 ? (acceptedLabels / totalLabels) * 100 : 0;
@@ -121,7 +162,7 @@ export class UserService {
         acceptedLabels,
         rejectedLabels,
         accuracyRate: accuracyRate.toFixed(2),
-        totalEarnings: totalEarnings.total || 0,
+        totalEarnings: totalEarnings._sum.amount || 0,
         tasksCompleted: user.tasksCompleted,
       },
     };
