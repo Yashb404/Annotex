@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from 'express';
+import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
 import { BlockchainService } from '../services/blockchain.service';
 import { ApiResponse } from '../types';
@@ -13,7 +13,7 @@ export class BlockchainController {
   /**
    * Connect wallet address to user account
    */
-  connectWallet = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  connectWallet = asyncHandler(async (req: Request, res: Response) => {
     const { walletAddress } = req.body;
     const userId = req.userId!;
 
@@ -32,7 +32,7 @@ export class BlockchainController {
   /**
    * Process payout to user
    */
-  processPayout = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  processPayout = asyncHandler(async (req: Request, res: Response) => {
     const { userId, amount } = req.body;
     const transaction = await this.blockchainService.processPayout(userId, amount);
 
@@ -49,7 +49,7 @@ export class BlockchainController {
   /**
    * Get transaction history
    */
-  getTransactions = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getTransactions = asyncHandler(async (req: Request, res: Response) => {
     const userId = req.userId!;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
@@ -69,7 +69,7 @@ export class BlockchainController {
   /**
    * Get transaction by ID
    */
-  getTransactionById = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  getTransactionById = asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const transaction = await this.blockchainService.getTransactionById(id);
 

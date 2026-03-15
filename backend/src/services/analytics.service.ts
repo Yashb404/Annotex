@@ -1,46 +1,43 @@
-import { AppDataSource } from '../config/database';
-import { Dataset } from '../models/Dataset';
-import { Label } from '../models/Label';
-import { Task } from '../models/Task';
-import { User } from '../models/User';
+import { prisma } from '../config/prisma';
 import { TaskStatus } from '../types';
 
 export class AnalyticsService {
-  private userRepository = AppDataSource.getRepository(User);
-  private taskRepository = AppDataSource.getRepository(Task);
-  private labelRepository = AppDataSource.getRepository(Label);
-  private datasetRepository = AppDataSource.getRepository(Dataset);
-
   /**
    * Get dashboard statistics
    */
   async getDashboardStats() {
-    const totalUsers = await this.userRepository.count();
-    const activeUsers = await this.userRepository.count({ where: { isActive: true } });
-    const totalTasks = await this.taskRepository.count();
-    const completedTasks = await this.taskRepository.count({
-      where: { status: TaskStatus.COMPLETED },
-    });
-    const totalDatasets = await this.datasetRepository.count();
-    const totalLabels = await this.labelRepository.count();
-    const acceptedLabels = await this.labelRepository.count({ where: { isAccepted: true } });
+    const [
+      totalUsers,
+      activeUsers,
+      totalTasks,
+      completedTasks,
+      totalDatasets,
+      totalLabels,
+      acceptedLabels,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { isActive: true } }),
+      prisma.task.count(),
+      prisma.task.count({ where: { status: TaskStatus.COMPLETED } }),
+      prisma.dataset.count(),
+      prisma.label.count(),
+      prisma.label.count({ where: { isAccepted: true } }),
+    ]);
 
     // Task status distribution
-    const taskStatusCounts = await this.taskRepository
-      .createQueryBuilder('task')
-      .select('task.status', 'status')
-      .addSelect('COUNT(*)', 'count')
-      .groupBy('task.status')
-      .getRawMany();
+    const taskStatusCounts = await prisma.task.groupBy({
+      by: ['status'],
+      _count: {
+        status: true,
+      },
+    });
 
     // Recent activity (last 7 days)
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-    const recentLabels = await this.labelRepository.count({
-      where: {
-        createdAt: require('typeorm').MoreThan(sevenDaysAgo),
-      },
+    const recentLabels = await prisma.label.count({
+      where: { createdAt: { gte: sevenDaysAgo } },
     });
 
     const overallAccuracy = totalLabels > 0 ? (acceptedLabels / totalLabels) * 100 : 0;
@@ -55,7 +52,10 @@ export class AnalyticsService {
         totalLabels,
         overallAccuracy: overallAccuracy.toFixed(2),
       },
-      taskDistribution: taskStatusCounts,
+      taskDistribution: taskStatusCounts.map((item) => ({
+        status: item.status,
+        count: item._count.status,
+      })),
       recentActivity: {
         labelsLastWeek: recentLabels,
       },
@@ -66,44 +66,44 @@ export class AnalyticsService {
    * Get user performance metrics
    */
   async getUserPerformance(userId: string) {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
 
     if (!user) {
       return null;
     }
 
-    const totalLabels = await this.labelRepository.count({
+    const totalLabels = await prisma.label.count({
       where: { contributorId: userId },
     });
 
-    const acceptedLabels = await this.labelRepository.count({
+    const acceptedLabels = await prisma.label.count({
       where: { contributorId: userId, isAccepted: true },
     });
 
-    const rejectedLabels = await this.labelRepository.count({
+    const rejectedLabels = await prisma.label.count({
       where: { contributorId: userId, isRejected: true },
     });
 
     // Average time spent per label
-    const avgTimeResult = await this.labelRepository
-      .createQueryBuilder('label')
-      .select('AVG(label.timeSpentSeconds)', 'avgTime')
-      .where('label.contributorId = :userId', { userId })
-      .getRawOne();
+    const avgTimeResult = await prisma.label.aggregate({
+      where: { contributorId: userId },
+      _avg: {
+        timeSpentSeconds: true,
+      },
+    });
 
     // Labels over time (last 30 days)
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    const labelsOverTime = await this.labelRepository
-      .createQueryBuilder('label')
-      .select("DATE_TRUNC('day', label.createdAt)", 'date')
-      .addSelect('COUNT(*)', 'count')
-      .where('label.contributorId = :userId', { userId })
-      .andWhere('label.createdAt >= :startDate', { startDate: thirtyDaysAgo })
-      .groupBy("DATE_TRUNC('day', label.createdAt)")
-      .orderBy("DATE_TRUNC('day', label.createdAt)", 'ASC')
-      .getRawMany();
+    const labelsOverTime = await prisma.$queryRaw<Array<{ date: Date; count: bigint }>>`
+      SELECT DATE_TRUNC('day', "createdAt") AS date, COUNT(*) AS count
+      FROM labels
+      WHERE "contributorId" = ${userId}
+      AND "createdAt" >= ${thirtyDaysAgo}
+      GROUP BY DATE_TRUNC('day', "createdAt")
+      ORDER BY DATE_TRUNC('day', "createdAt") ASC
+    `;
 
     return {
       userId: user.id,
@@ -113,10 +113,13 @@ export class AnalyticsService {
         acceptedLabels,
         rejectedLabels,
         accuracyRate: totalLabels > 0 ? ((acceptedLabels / totalLabels) * 100).toFixed(2) : '0',
-        averageTimePerLabel: avgTimeResult.avgTime || 0,
+        averageTimePerLabel: avgTimeResult._avg.timeSpentSeconds || 0,
         totalEarnings: user.totalEarnings,
       },
-      labelsOverTime,
+      labelsOverTime: labelsOverTime.map((item) => ({
+        date: item.date,
+        count: Number(item.count),
+      })),
     };
   }
 
@@ -125,9 +128,9 @@ export class AnalyticsService {
    */
   async getQualityMetrics() {
     // Average consensus scores
-    const tasks = await this.taskRepository.find({
+    const tasks = await prisma.task.findMany({
       where: { status: TaskStatus.VALIDATED },
-      relations: ['labels'],
+      include: { labels: true },
     });
 
     let totalConsensusScore = 0;
@@ -158,11 +161,18 @@ export class AnalyticsService {
       validatedTasksCount > 0 ? totalConsensusScore / validatedTasksCount : 0;
 
     // Top performers
-    const topPerformers = await this.userRepository.find({
+    const topPerformers = await prisma.user.findMany({
       where: { isActive: true },
-      order: { accuracyRate: 'DESC' },
+      orderBy: { accuracyRate: 'desc' },
       take: 10,
-      select: ['id', 'firstName', 'lastName', 'email', 'accuracyRate', 'tasksCompleted'],
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        accuracyRate: true,
+        tasksCompleted: true,
+      },
     });
 
     return {

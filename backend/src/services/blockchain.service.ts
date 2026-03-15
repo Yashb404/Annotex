@@ -1,17 +1,13 @@
 import { ethers } from 'ethers';
 import { config } from '../config';
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { Transaction } from '../models/Transaction';
-import { User } from '../models/User';
 import { TransactionStatus } from '../types';
 
 export class BlockchainService {
-  private userRepository = AppDataSource.getRepository(User);
-  private transactionRepository = AppDataSource.getRepository(Transaction);
-  private provider: ethers.JsonRpcProvider;
-  private wallet: ethers.Wallet;
+  private provider!: ethers.JsonRpcProvider;
+  private wallet!: ethers.Wallet;
 
   constructor() {
     // Initialize ethers provider and wallet
@@ -29,14 +25,14 @@ export class BlockchainService {
    * Connect wallet address to user account
    */
   async connectWallet(userId: string, walletAddress: string) {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
 
     if (!user) {
       throw new AppError('User not found', 404);
     }
 
     // Check if wallet is already connected to another account
-    const existingUser = await this.userRepository.findOne({
+    const existingUser = await prisma.user.findUnique({
       where: { walletAddress },
     });
 
@@ -44,19 +40,21 @@ export class BlockchainService {
       throw new AppError('Wallet is already connected to another account', 409);
     }
 
-    user.walletAddress = walletAddress;
-    await this.userRepository.save(user);
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: { walletAddress },
+    });
 
     logger.info(`Wallet ${walletAddress} connected to user ${userId}`);
 
-    return { walletAddress: user.walletAddress };
+    return { walletAddress: updatedUser.walletAddress };
   }
 
   /**
    * Process payout to user
    */
   async processPayout(userId: string, amount: number) {
-    const user = await this.userRepository.findOne({ where: { id: userId } });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
 
     if (!user) {
       throw new AppError('User not found', 404);
@@ -67,16 +65,16 @@ export class BlockchainService {
     }
 
     // Create transaction record
-    const transaction = this.transactionRepository.create({
-      userId,
-      amount,
-      toAddress: user.walletAddress,
-      fromAddress: this.wallet.address,
-      description: 'Task completion payout',
-      status: TransactionStatus.PENDING,
+    let transaction = await prisma.transaction.create({
+      data: {
+        userId,
+        amount,
+        toAddress: user.walletAddress,
+        fromAddress: this.wallet.address,
+        description: 'Task completion payout',
+        status: TransactionStatus.PENDING,
+      },
     });
-
-    await this.transactionRepository.save(transaction);
 
     try {
       // Send transaction on blockchain
@@ -89,26 +87,40 @@ export class BlockchainService {
       const receipt = await tx.wait();
 
       // Update transaction status
-      transaction.status = TransactionStatus.COMPLETED;
-      transaction.transactionHash = receipt!.hash;
-      transaction.completedAt = new Date();
+      transaction = await prisma.transaction.update({
+        where: { id: transaction.id },
+        data: {
+          status: TransactionStatus.COMPLETED,
+          transactionHash: receipt!.hash,
+          completedAt: new Date(),
+        },
+      });
 
       // Update user earnings
-      user.totalEarnings = Number(user.totalEarnings) + amount;
-      await this.userRepository.save(user);
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          totalEarnings: {
+            increment: amount,
+          },
+        },
+      });
 
       logger.info(
         `Payout processed: ${amount} ETH to ${user.walletAddress}, TX: ${receipt!.hash}`
       );
     } catch (error: any) {
       // Update transaction as failed
-      transaction.status = TransactionStatus.FAILED;
-      transaction.errorMessage = error.message;
+      transaction = await prisma.transaction.update({
+        where: { id: transaction.id },
+        data: {
+          status: TransactionStatus.FAILED,
+          errorMessage: error.message,
+        },
+      });
 
       logger.error('Payout failed:', error);
     }
-
-    await this.transactionRepository.save(transaction);
 
     return transaction;
   }
@@ -119,12 +131,15 @@ export class BlockchainService {
   async getTransactions(userId: string, page: number = 1, limit: number = 10) {
     const skip = (page - 1) * limit;
 
-    const [transactions, total] = await this.transactionRepository.findAndCount({
-      where: { userId },
-      skip,
-      take: limit,
-      order: { createdAt: 'DESC' },
-    });
+    const [transactions, total] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { userId },
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.transaction.count({ where: { userId } }),
+    ]);
 
     return {
       transactions,
@@ -141,9 +156,11 @@ export class BlockchainService {
    * Get transaction by ID
    */
   async getTransactionById(transactionId: string) {
-    const transaction = await this.transactionRepository.findOne({
+    const transaction = await prisma.transaction.findUnique({
       where: { id: transactionId },
-      relations: ['user'],
+      include: {
+        user: true,
+      },
     });
 
     if (!transaction) {

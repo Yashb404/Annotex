@@ -1,27 +1,29 @@
 import { parse } from 'csv-parse/sync';
 import fs from 'fs';
 import path from 'path';
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { Dataset } from '../models/Dataset';
 import { DatasetFormat } from '../types';
 
 export class DatasetService {
-  private datasetRepository = AppDataSource.getRepository(Dataset);
-
   /**
    * Get all datasets with pagination
    */
   async getAllDatasets(page: number = 1, limit: number = 10) {
     const skip = (page - 1) * limit;
 
-    const [datasets, total] = await this.datasetRepository.findAndCount({
-      relations: ['createdBy'],
-      skip,
-      take: limit,
-      order: { createdAt: 'DESC' },
-    });
+    const [datasets, total] = await Promise.all([
+      prisma.dataset.findMany({
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          createdBy: true,
+        },
+      }),
+      prisma.dataset.count(),
+    ]);
 
     return {
       datasets,
@@ -87,17 +89,20 @@ export class DatasetService {
     }
 
     // Create dataset record
-    const dataset = this.datasetRepository.create({
-      name,
-      description,
-      format,
-      filePath: file.path,
-      totalRecords,
-      schema,
-      createdById,
+    const dataset = await prisma.dataset.create({
+      data: {
+        name,
+        description,
+        format,
+        filePath: file.path,
+        totalRecords,
+        schema: schema ?? undefined,
+        createdById,
+      },
+      include: {
+        createdBy: true,
+      },
     });
-
-    await this.datasetRepository.save(dataset);
 
     logger.info(`Dataset uploaded: ${dataset.id} by user ${createdById}`);
 
@@ -108,9 +113,12 @@ export class DatasetService {
    * Get dataset by ID
    */
   async getDatasetById(datasetId: string) {
-    const dataset = await this.datasetRepository.findOne({
+    const dataset = await prisma.dataset.findUnique({
       where: { id: datasetId },
-      relations: ['createdBy', 'tasks'],
+      include: {
+        createdBy: true,
+        tasks: true,
+      },
     });
 
     if (!dataset) {
@@ -124,7 +132,7 @@ export class DatasetService {
    * Delete dataset
    */
   async deleteDataset(datasetId: string) {
-    const dataset = await this.datasetRepository.findOne({
+    const dataset = await prisma.dataset.findUnique({
       where: { id: datasetId },
     });
 
@@ -142,7 +150,9 @@ export class DatasetService {
     }
 
     // Delete database record
-    await this.datasetRepository.remove(dataset);
+    await prisma.dataset.delete({
+      where: { id: datasetId },
+    });
 
     logger.info(`Dataset deleted: ${datasetId}`);
   }

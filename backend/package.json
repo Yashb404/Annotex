@@ -13,10 +13,9 @@
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",
     "format": "prettier --write \"src/**/*.ts\"",
-    "migration:generate": "npx typeorm migration:generate",
-    "migration:run": "npx typeorm migration:run",
-    "migration:revert": "npx typeorm migration:revert",
-    "seed": "ts-node src/database/seeders/index.ts"
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy"
   },
   "keywords": [
     "data-labeling",

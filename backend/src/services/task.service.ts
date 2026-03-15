@@ -1,33 +1,29 @@
-import { AppDataSource } from '../config/database';
 import { logger } from '../config/logger';
+import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { Dataset } from '../models/Dataset';
-import { Task } from '../models/Task';
 import { TaskStatus } from '../types';
 
 export class TaskService {
-  private taskRepository = AppDataSource.getRepository(Task);
-  private datasetRepository = AppDataSource.getRepository(Dataset);
-
   /**
    * Get all tasks with filters and pagination
    */
   async getAllTasks(page: number = 1, limit: number = 10, status?: TaskStatus) {
     const skip = (page - 1) * limit;
 
-    const queryBuilder = this.taskRepository
-      .createQueryBuilder('task')
-      .leftJoinAndSelect('task.dataset', 'dataset')
-      .leftJoinAndSelect('task.assignedTo', 'assignedTo')
-      .skip(skip)
-      .take(limit)
-      .orderBy('task.createdAt', 'DESC');
-
-    if (status) {
-      queryBuilder.where('task.status = :status', { status });
-    }
-
-    const [tasks, total] = await queryBuilder.getManyAndCount();
+    const where = status ? { status } : undefined;
+    const [tasks, total] = await Promise.all([
+      prisma.task.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          dataset: true,
+          assignedTo: true,
+        },
+      }),
+      prisma.task.count({ where }),
+    ]);
 
     return {
       tasks,
@@ -43,9 +39,17 @@ export class TaskService {
   /**
    * Create a new task
    */
-  async createTask(taskData: Partial<Task>, createdById: string) {
+  async createTask(taskData: {
+    title: string;
+    description: string;
+    reward: number;
+    datasetId: string;
+    requiredLabels?: number;
+    consensusThreshold?: number;
+    metadata?: Record<string, any>;
+  }, createdById: string) {
     // Verify dataset exists
-    const dataset = await this.datasetRepository.findOne({
+    const dataset = await prisma.dataset.findUnique({
       where: { id: taskData.datasetId },
     });
 
@@ -53,12 +57,22 @@ export class TaskService {
       throw new AppError('Dataset not found', 404);
     }
 
-    const task = this.taskRepository.create({
-      ...taskData,
-      status: TaskStatus.PENDING,
+    const task = await prisma.task.create({
+      data: {
+        title: taskData.title,
+        description: taskData.description,
+        reward: taskData.reward,
+        datasetId: taskData.datasetId,
+        requiredLabels: taskData.requiredLabels,
+        consensusThreshold: taskData.consensusThreshold,
+        metadata: taskData.metadata,
+        status: TaskStatus.PENDING,
+      },
+      include: {
+        dataset: true,
+        assignedTo: true,
+      },
     });
-
-    await this.taskRepository.save(task);
 
     logger.info(`Task created: ${task.id} by user ${createdById}`);
 
@@ -69,9 +83,13 @@ export class TaskService {
    * Get task by ID
    */
   async getTaskById(taskId: string) {
-    const task = await this.taskRepository.findOne({
+    const task = await prisma.task.findUnique({
       where: { id: taskId },
-      relations: ['dataset', 'assignedTo', 'labels'],
+      include: {
+        dataset: true,
+        assignedTo: true,
+        labels: true,
+      },
     });
 
     if (!task) {
@@ -85,7 +103,7 @@ export class TaskService {
    * Assign task to user
    */
   async assignTask(taskId: string, userId: string) {
-    const task = await this.taskRepository.findOne({
+    const task = await prisma.task.findUnique({
       where: { id: taskId },
     });
 
@@ -101,21 +119,28 @@ export class TaskService {
       throw new AppError('Task is already assigned to another user', 400);
     }
 
-    task.assignedToId = userId;
-    task.status = TaskStatus.IN_PROGRESS;
-
-    await this.taskRepository.save(task);
+    const updatedTask = await prisma.task.update({
+      where: { id: taskId },
+      data: {
+        assignedToId: userId,
+        status: TaskStatus.IN_PROGRESS,
+      },
+      include: {
+        dataset: true,
+        assignedTo: true,
+      },
+    });
 
     logger.info(`Task ${taskId} assigned to user ${userId}`);
 
-    return task;
+    return updatedTask;
   }
 
   /**
    * Update task status
    */
   async updateTaskStatus(taskId: string, status: TaskStatus) {
-    const task = await this.taskRepository.findOne({
+    const task = await prisma.task.findUnique({
       where: { id: taskId },
     });
 
@@ -123,16 +148,23 @@ export class TaskService {
       throw new AppError('Task not found', 404);
     }
 
-    task.status = status;
-
-    if (status === TaskStatus.COMPLETED || status === TaskStatus.VALIDATED) {
-      task.completedAt = new Date();
-    }
-
-    await this.taskRepository.save(task);
+    const updatedTask = await prisma.task.update({
+      where: { id: taskId },
+      data: {
+        status,
+        completedAt:
+          status === TaskStatus.COMPLETED || status === TaskStatus.VALIDATED
+            ? new Date()
+            : null,
+      },
+      include: {
+        dataset: true,
+        assignedTo: true,
+      },
+    });
 
     logger.info(`Task ${taskId} status updated to ${status}`);
 
-    return task;
+    return updatedTask;
   }
 }
