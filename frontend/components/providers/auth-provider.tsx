@@ -1,9 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext } from "react";
+import { signOut, useSession } from "next-auth/react";
 
-import { clearSession, hasAccessToken } from "@/lib/auth";
-import { getCurrentUser } from "@/lib/api";
 import type { AuthUser } from "@/lib/types";
 
 type AuthContextValue = {
@@ -20,49 +19,17 @@ export function AuthProvider({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data, status, update } = useSession();
 
-  useEffect(() => {
-    let isMounted = true;
+  const user = (data?.user as AuthUser | undefined) ?? null;
+  const isLoading = status === "loading";
 
-    async function hydrateUser() {
-      if (!hasAccessToken()) {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const currentUser = await getCurrentUser();
-
-        if (isMounted) {
-          setUser(currentUser);
-        }
-      } catch {
-        clearSession();
-
-        if (isMounted) {
-          setUser(null);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    hydrateUser();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const setUser = (nextUser: AuthUser | null) => {
+    void update(nextUser ? { ...data, user: nextUser } : undefined);
+  };
 
   const logout = () => {
-    clearSession();
-    setUser(null);
+    void signOut({ callbackUrl: "/login" });
   };
 
   return <AuthContext.Provider value={{ user, isLoading, setUser, logout }}>{children}</AuthContext.Provider>;

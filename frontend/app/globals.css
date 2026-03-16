@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4efe5;
-  --foreground: #111111;
-  --surface: rgba(255, 251, 245, 0.84);
-  --surface-strong: #fff9f1;
-  --surface-ink: rgba(17, 17, 17, 0.08);
-  --brand: #d96f32;
-  --brand-deep: #8d3412;
-  --muted: #645b52;
-  --success: #1a7f54;
-  --danger: #a13129;
-  --ring: rgba(217, 111, 50, 0.35);
+  --background: #f6f6f6;
+  --foreground: #0f0f0f;
+  --surface: rgba(255, 255, 255, 0.86);
+  --surface-strong: #ffffff;
+  --surface-ink: rgba(0, 0, 0, 0.1);
+  --brand: #111111;
+  --brand-deep: #000000;
+  --muted: #4d4d4d;
+  --success: #1f1f1f;
+  --danger: #202020;
+  --ring: rgba(0, 0, 0, 0.22);
 }
 
 @theme inline {
@@ -35,9 +35,9 @@
 
 html {
   background:
-    radial-gradient(circle at top left, rgba(217, 111, 50, 0.22), transparent 36%),
-    radial-gradient(circle at top right, rgba(17, 17, 17, 0.08), transparent 30%),
-    linear-gradient(180deg, #f7f0e4 0%, #efe4d1 100%);
+    radial-gradient(circle at top left, rgba(0, 0, 0, 0.07), transparent 38%),
+    radial-gradient(circle at top right, rgba(255, 255, 255, 0.75), transparent 32%),
+    linear-gradient(180deg, #ffffff 0%, #ececec 100%);
 }
 
 body {
@@ -59,19 +59,19 @@ select {
 }
 
 ::selection {
-  background: rgba(217, 111, 50, 0.22);
+  background: rgba(0, 0, 0, 0.18);
 }
 
 .card {
   background: var(--surface);
   border: 1px solid var(--surface-ink);
-  box-shadow: 0 18px 45px rgba(78, 54, 35, 0.08);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.08);
   backdrop-filter: blur(18px);
 }
 
 .field {
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(17, 17, 17, 0.1);
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(0, 0, 0, 0.14);
   border-radius: 1rem;
   padding: 0.9rem 1rem;
   width: 100%;
@@ -85,7 +85,7 @@ select {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-deep) 100%);
+  background: linear-gradient(135deg, #111111 0%, #000000 100%);
   color: white;
   border-radius: 999px;
   padding: 0.9rem 1.2rem;
@@ -96,7 +96,7 @@ select {
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 12px 24px rgba(141, 52, 18, 0.22);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.24);
 }
 
 .btn-secondary {

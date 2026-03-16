@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { startTransition, useState } from "react";
 
-import { createSession, clearSession } from "@/lib/auth";
-import { loginUser, registerUser } from "@/lib/api";
-import type { AuthMode, RegisterRequest, UserRole } from "@/lib/types";
+import type { AuthMode, RegisterRequest } from "@/lib/types";
 
 type AuthFormProps = {
   mode: AuthMode;
@@ -46,24 +45,26 @@ export function AuthForm({ mode }: AuthFormProps) {
     setIsPending(true);
 
     try {
-      const authPayload = isRegister
-        ? await registerUser({
-            email: form.email,
-            password: form.password,
-            firstName: form.firstName,
-            lastName: form.lastName,
-            role: form.role,
-          })
-        : await loginUser({ email: form.email, password: form.password });
+      const result = await signIn("credentials", {
+        redirect: false,
+        mode: isRegister ? "register" : "login",
+        email: form.email,
+        password: form.password,
+        firstName: form.firstName,
+        lastName: form.lastName,
+        role: form.role,
+      });
 
-      createSession(authPayload.accessToken, authPayload.refreshToken);
+      if (!result || result.error) {
+        setError("Authentication failed. Please check your details and try again.");
+        return;
+      }
 
       startTransition(() => {
         router.push("/dashboard");
         router.refresh();
       });
     } catch (caughtError) {
-      clearSession();
       setError(caughtError instanceof Error ? caughtError.message : "Authentication failed.");
     } finally {
       setIsPending(false);
@@ -147,7 +148,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           </span>
         ) : (
           <span>
-            This uses the live backend auth routes at <code className="font-mono text-foreground">/api/v1/auth</code>.
+            This uses NextAuth credentials with backend auth routes at <code className="font-mono text-foreground">/api/v1/auth</code>.
           </span>
         )}
       </div>
@@ -163,7 +164,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       </button>
 
       <div className="flex items-center justify-between gap-4 text-sm text-muted">
-        <span>{isRegister ? "Accounts go straight into the protected shell after registration." : "Session tokens are stored locally for route protection."}</span>
+        <span>{isRegister ? "Accounts go straight into the protected shell after registration." : "Session is managed by secure NextAuth cookies."}</span>
         <Link className="font-semibold text-brand-deep" href={isRegister ? "/login" : "/register"}>
           {isRegister ? "Back to login" : "Register"}
         </Link>

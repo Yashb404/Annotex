@@ -1,10 +1,19 @@
 import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { redirect } from "next/navigation";
 
 import { AuthForm } from "@/components/auth/auth-form";
+import { authOptions } from "@/lib/auth-options";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  const session = await getServerSession(authOptions);
+
+  if (session?.user) {
+    redirect("/dashboard");
+  }
+
   return (
-    <div className="card w-full max-w-xl rounded-[2rem] p-8 md:p-10">
+    <div className="card w-full max-w-xl rounded-4xl p-8 md:p-10">
       <div className="mb-8 space-y-3">
         <p className="eyebrow text-sm text-muted">Sign in</p>
         <h2 className="font-mono text-3xl font-semibold tracking-[-0.04em] md:text-4xl">
