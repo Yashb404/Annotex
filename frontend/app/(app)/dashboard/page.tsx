@@ -13,7 +13,7 @@ export default function DashboardPage() {
 
   return (
     <section className="space-y-8">
-      <div className="card rounded-[2rem] p-6 md:p-8">
+      <div className="card rounded-4xl p-6 md:p-8">
         <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="space-y-3">
             <p className="eyebrow text-sm text-muted">Dashboard</p>
@@ -24,7 +24,7 @@ export default function DashboardPage() {
               This shell is live against the backend auth flow. Next PRs can layer task discovery, submissions, and admin tooling into the same protected structure.
             </p>
           </div>
-          <div className="rounded-[1.5rem] border border-black/8 bg-white/60 px-4 py-3 text-sm text-muted">
+          <div className="rounded-3xl border border-black/8 bg-white/60 px-4 py-3 text-sm text-muted">
             <div>Role</div>
             <div className="mt-1 font-mono text-lg font-semibold text-foreground">{user?.role ?? "unavailable"}</div>
           </div>
@@ -63,7 +63,7 @@ export default function DashboardPage() {
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Wallet</dt>
-              <dd className="max-w-[14rem] truncate text-right font-medium">{user?.walletAddress ?? "Not connected"}</dd>
+              <dd className="max-w-56 truncate text-right font-medium">{user?.walletAddress ?? "Not connected"}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Tasks completed</dt>

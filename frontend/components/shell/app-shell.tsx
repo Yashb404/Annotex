@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 import { useAuth } from "@/components/providers/auth-provider";
 
@@ -15,19 +15,16 @@ export function AppShell({
   children: React.ReactNode;
 }>) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, isLoading, logout } = useAuth();
 
   const handleLogout = () => {
     logout();
-    router.push("/login");
-    router.refresh();
   };
 
   return (
     <div className="min-h-screen px-4 py-4 md:px-6 md:py-6">
       <div className="shell-grid mx-auto max-w-7xl gap-5">
-        <aside className="card rounded-[2rem] p-6 md:p-7">
+        <aside className="card rounded-4xl p-6 md:p-7">
           <div className="flex h-full flex-col justify-between gap-8">
             <div className="space-y-8">
               <div>
@@ -56,7 +53,7 @@ export function AppShell({
                 })}
               </nav>
             </div>
-            <div className="rounded-[1.5rem] border border-black/8 bg-white/50 p-4">
+            <div className="rounded-3xl border border-black/8 bg-white/50 p-4">
               <p className="eyebrow text-xs text-muted">Session</p>
               <div className="mt-3 space-y-1">
                 <p className="font-semibold">{isLoading ? "Loading user..." : `${user?.firstName ?? "Unknown"} ${user?.lastName ?? ""}`.trim()}</p>
@@ -69,7 +66,7 @@ export function AppShell({
           </div>
         </aside>
         <div className="space-y-5">
-          <header className="card rounded-[2rem] px-6 py-5 md:px-8">
+          <header className="card rounded-4xl px-6 py-5 md:px-8">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="eyebrow text-xs text-muted">Protected workspace</p>
