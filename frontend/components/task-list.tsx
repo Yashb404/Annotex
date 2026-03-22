@@ -3,6 +3,7 @@
 import { Task } from '@/hooks/use-tasks';
 import { DASHBOARD_TASK_CONFIG } from '@/lib/constants';
 import { TaskCard } from '@/components/task-card';
+import { TaskListSkeleton, EmptyState, ErrorState } from '@/components/dashboard-states';
 import {
   Select,
   SelectContent,
@@ -140,22 +141,11 @@ export function TaskList({
 
       {/* Error State */}
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-          <p className="text-sm text-red-800 font-medium">
-            Failed to load tasks
-          </p>
-          <p className="text-sm text-red-700 mt-1">{error.message}</p>
-          {onRetry && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onRetry}
-              className="mt-3"
-            >
-              Try Again
-            </Button>
-          )}
-        </div>
+        <ErrorState
+          title="Failed to load tasks"
+          message={error.message}
+          onRetry={onRetry}
+        />
       )}
 
       {/* Tasks Grid/List */}
@@ -163,17 +153,7 @@ export function TaskList({
         <>
           {isLoading ? (
             // Loading Skeleton
-            <div className={viewMode === 'grid'
-              ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
-              : 'space-y-4'
-            }>
-              {[...Array(6)].map((_, i) => (
-                <div
-                  key={i}
-                  className="rounded-lg border bg-muted animate-pulse h-[400px]"
-                />
-              ))}
-            </div>
+            <TaskListSkeleton count={viewMode === 'grid' ? 6 : 6} />
           ) : tasks.length > 0 ? (
             // Tasks Display
             <>
@@ -227,20 +207,12 @@ export function TaskList({
             </>
           ) : (
             // Empty State
-            <div className="rounded-lg border border-dashed py-12 text-center">
-              {emptyStateContent ? (
-                emptyStateContent
-              ) : (
-                <>
-                  <p className="text-sm text-muted-foreground">
-                    No tasks available
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {selectedStatus ? 'Try adjusting your filters' : 'Tasks will appear here when they are created'}
-                  </p>
-                </>
-              )}
-            </div>
+            <EmptyState
+              title="No tasks available"
+              description={
+                selectedStatus ? 'Try adjusting your filters' : 'Tasks will appear here when they are created'
+              }
+            />
           )}
         </>
       )}
