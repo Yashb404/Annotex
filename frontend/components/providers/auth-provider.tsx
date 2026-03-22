@@ -7,6 +7,7 @@ import type { AuthUser } from "@/lib/types";
 
 type AuthContextValue = {
   user: AuthUser | null;
+  accessToken?: string;
   isLoading: boolean;
   setUser: (user: AuthUser | null) => void;
   logout: () => void;
@@ -22,6 +23,7 @@ export function AuthProvider({
   const { data, status, update } = useSession();
 
   const user = (data?.user as AuthUser | undefined) ?? null;
+  const accessToken = data?.accessToken;
   const isLoading = status === "loading";
 
   const setUser = (nextUser: AuthUser | null) => {
@@ -32,7 +34,7 @@ export function AuthProvider({
     void signOut({ callbackUrl: "/login" });
   };
 
-  return <AuthContext.Provider value={{ user, isLoading, setUser, logout }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, accessToken, isLoading, setUser, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

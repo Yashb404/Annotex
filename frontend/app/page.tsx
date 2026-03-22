@@ -8,41 +8,41 @@ export default function Home() {
         <div className="pointer-events-none absolute -right-20 bottom-0 h-56 w-56 rounded-full bg-white/70 blur-3xl" />
 
         <div className="relative space-y-8">
-          <p className="eyebrow text-xs text-muted">Annotex prototype</p>
+          <p className="eyebrow text-xs text-muted">Annotex platform</p>
           <div className="max-w-4xl space-y-4">
             <h1 className="font-mono text-4xl font-semibold tracking-[-0.05em] md:text-6xl">
-              Black-and-white MVP shell for auth, dashboard, and task operations.
+              Transparent data labeling with measurable quality and payout tracking.
             </h1>
             <p className="max-w-2xl text-sm leading-7 text-muted md:text-base">
-              This build is optimized for immediate demos. You can walk through login/register screens and open a protected
-              dashboard shell with realistic layout blocks.
+              Annotex gives contributors, validators, and admins one workspace for task assignment, label submission,
+              consensus-based validation, and earnings visibility.
             </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
             <article className="rounded-[1.25rem] border border-black/10 bg-white/80 p-4">
-              <p className="eyebrow text-[11px] text-muted">Flow</p>
-              <p className="mt-2 text-2xl font-semibold">Auth -&gt; Shell</p>
+              <p className="eyebrow text-[11px] text-muted">Tasking</p>
+              <p className="mt-2 text-2xl font-semibold">Assign + Submit</p>
             </article>
             <article className="rounded-[1.25rem] border border-black/10 bg-white/80 p-4">
-              <p className="eyebrow text-[11px] text-muted">Theme</p>
-              <p className="mt-2 text-2xl font-semibold">Monochrome UI</p>
+              <p className="eyebrow text-[11px] text-muted">Validation</p>
+              <p className="mt-2 text-2xl font-semibold">Consensus rules</p>
             </article>
             <article className="rounded-[1.25rem] border border-black/10 bg-white/80 p-4">
-              <p className="eyebrow text-[11px] text-muted">Mode</p>
-              <p className="mt-2 text-2xl font-semibold">Demo-ready</p>
+              <p className="eyebrow text-[11px] text-muted">Incentives</p>
+              <p className="mt-2 text-2xl font-semibold">Wallet payouts</p>
             </article>
           </div>
 
           <div className="flex flex-wrap gap-3">
             <Link className="btn-primary" href="/login">
-              Open Login
+              Sign in
             </Link>
             <Link className="btn-secondary" href="/register">
-              Open Register
+              Create account
             </Link>
             <Link className="btn-secondary" href="/dashboard">
-              Open Dashboard
+              Open workspace
             </Link>
           </div>
         </div>
