@@ -32,8 +32,8 @@ The platform follows a modular three-tier architecture (Presentation, Applicatio
 
 | Component | Technology | Description |
 | :--- | :--- | :--- |
-| **Frontend** | React.js | Component-based UI with Chart.js/Recharts for analytics. |
-| **Backend** | FastAPI / Node.js | RESTful API with stateless authentication. |
+| **Frontend** | Next.js 14+ | Server-side rendered React with App Router and Tailwind CSS. |
+| **Backend** | Express.js / Node.js | RESTful API with JWT authentication and Prisma ORM. |
 | **Database** | PostgreSQL | Relational storage ensuring ACID compliance and data integrity. |
 | **Blockchain** | Web3.js / Ethers.js | Wallet integration and transaction verification on testnets. |
 | **DevOps** | Docker | Containerized deployment via Docker Compose. |
@@ -65,36 +65,50 @@ The system uses a normalized PostgreSQL schema designed for integrity and effici
 
 ##  Installation & Setup
 
-This project uses Docker for consistent environments.
-
 ### Prerequisites
 * Docker & Docker Compose
-* Node.js (for local frontend development)
-* Python 3.x (for local backend development)
+* Node.js 18+ (for local frontend/backend development)
 
 ### Quick Start
 
 1.  **Clone the Repository**
     ```bash
-    git clone [https://github.com/your-username/annotex.git](https://github.com/your-username/annotex.git)
-    cd annotex
+    git clone https://github.com/Yashb404/Annotex.git
+    cd Annotex
     ```
 
-2.  **Configure Environment Variables**
-    Create a `.env` file in the root directory:
-    ```env
-    DB_HOST=db
-    DB_USER=postgres
-    DB_PASS=yourpassword
-    JWT_SECRET=your_jwt_secret
-    BLOCKCHAIN_PROVIDER_URL=your_testnet_url
-    ```
-
-3.  **Run with Docker Compose**
+2.  **Run the Stack**
     ```bash
     docker-compose up --build
     ```
-    *This command starts the Frontend, Backend, and Database containers.*
+    This starts the Frontend, Backend, and Database containers.
+
+3.  **Access the Application**
+    Open [http://localhost:3000](http://localhost:3000) in your browser.
+    - Default backend API: `http://localhost:5000`
+    - Database: PostgreSQL on port 5433
+
+### Local Development (without Docker)
+
+If you want to run services locally:
+
+1.  **Backend Setup**
+    ```bash
+    cd backend
+    npm install
+    cp .env.example .env
+    npm run dev
+    ```
+
+2.  **Frontend Setup**
+    ```bash
+    cd frontend
+    npm install
+    npm run dev
+    ```
+
+3.  **Database**
+    PostgreSQL must be running (see `.env` for connection details)
 
 ---
 
