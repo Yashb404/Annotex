@@ -107,6 +107,13 @@ router.get(
   taskController.getTaskById
 );
 
+router.get(
+  '/:id/records',
+  authenticate,
+  validate([param('id').isUUID()]),
+  taskController.getTaskRecords
+);
+
 /**
  * @swagger
  * /tasks/{id}/assign:

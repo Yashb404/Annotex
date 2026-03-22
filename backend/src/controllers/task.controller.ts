@@ -65,6 +65,23 @@ export class TaskController {
   });
 
   /**
+   * Get records available for a task
+   */
+  getTaskRecords = asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const records = await this.taskService.getTaskRecords(id);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Task records retrieved successfully',
+      data: records,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  /**
    * Assign task to current user
    */
   assignTask = asyncHandler(async (req: Request, res: Response) => {

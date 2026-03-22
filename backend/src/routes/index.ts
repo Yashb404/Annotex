@@ -4,6 +4,7 @@ import authRoutes from './auth.routes';
 import blockchainRoutes from './blockchain.routes';
 import datasetRoutes from './dataset.routes';
 import labelRoutes from './label.routes';
+import payoutRoutes from './payout.routes';
 import taskRoutes from './task.routes';
 import userRoutes from './user.routes';
 
@@ -17,6 +18,7 @@ router.use('/users', userRoutes);
 router.use('/tasks', taskRoutes);
 router.use('/datasets', datasetRoutes);
 router.use('/labels', labelRoutes);
+router.use('/payouts', payoutRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/blockchain', blockchainRoutes);
 

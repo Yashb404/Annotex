@@ -55,13 +55,28 @@ router.get('/', authenticate, datasetController.getAllDatasets);
 router.post(
   '/',
   authenticate,
-  authorize(UserRole.ADMIN),
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
   upload.single('file'),
   validate([
     body('name').trim().notEmpty().isLength({ max: 255 }),
     body('description').optional().trim(),
+    body('labelType').optional().isIn(['text', 'category', 'multi-select']),
+    body('totalRewardSOL').optional().isFloat({ min: 0 }),
+    body('maxLabelsPerRecord').optional().isInt({ min: 1, max: 10 }),
+    body('consensusThreshold').optional().isFloat({ min: 0.5, max: 1.0 }),
   ]),
   datasetController.uploadDataset
+);
+
+router.post(
+  '/:id/publish',
+  authenticate,
+  authorize(UserRole.ADMIN),
+  validate([
+    param('id').isUUID(),
+    body('batchSize').optional().isInt({ min: 1 }),
+  ]),
+  datasetController.publishDataset
 );
 
 /**

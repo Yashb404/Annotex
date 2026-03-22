@@ -13,6 +13,7 @@ export class LabelService {
   async submitLabel(labelData: {
     taskId: string;
     contributorId: string;
+    recordId?: string;
     value: string;
     confidence?: number;
     timeSpentSeconds?: number;
@@ -21,7 +22,10 @@ export class LabelService {
     // Verify task exists and is in progress
     const task = await prisma.task.findUnique({
       where: { id: labelData.taskId },
-      include: { labels: true },
+      include: {
+        labels: true,
+        dataset: true,
+      },
     });
 
     if (!task) {
@@ -32,11 +36,35 @@ export class LabelService {
       throw new AppError('Task is not available for labeling', 400);
     }
 
+    if (task.recordId && labelData.recordId && task.recordId !== labelData.recordId) {
+      throw new AppError('Label record does not match task record', 400);
+    }
+
+    const effectiveRecordId = labelData.recordId ?? task.recordId ?? undefined;
+
+    if (effectiveRecordId) {
+      const record = await prisma.dataRecord.findUnique({ where: { id: effectiveRecordId } });
+      if (!record || record.datasetId !== task.datasetId) {
+        throw new AppError('Record not found for task dataset', 400);
+      }
+    }
+
+    if (task.dataset.labelType === 'category' || task.dataset.labelType === 'multi-select') {
+      const allowedOptions = Array.isArray(task.dataset.labelOptions)
+        ? (task.dataset.labelOptions as string[])
+        : [];
+
+      if (allowedOptions.length > 0 && !allowedOptions.includes(labelData.value)) {
+        throw new AppError('Label value is not in allowed options', 400);
+      }
+    }
+
     // Check if user already submitted a label for this task
     const existingLabel = await prisma.label.findFirst({
       where: {
         taskId: labelData.taskId,
         contributorId: labelData.contributorId,
+        recordId: effectiveRecordId,
       },
     });
 
@@ -49,6 +77,7 @@ export class LabelService {
       data: {
         taskId: labelData.taskId,
         contributorId: labelData.contributorId,
+        recordId: effectiveRecordId,
         value: labelData.value,
         confidence: labelData.confidence,
         timeSpentSeconds: labelData.timeSpentSeconds,
@@ -109,6 +138,14 @@ export class LabelService {
     });
 
     return labels;
+  }
+
+  async approveLabel(labelId: string) {
+    return this.updateLabelStatus(labelId, true);
+  }
+
+  async rejectLabel(labelId: string, reason?: string) {
+    return this.updateLabelStatus(labelId, false, reason ?? 'Rejected by reviewer');
   }
 
   /**
