@@ -479,3 +479,73 @@ If you want next, I can:
 - Help you split this into **3-member responsibilities**
     
 - Draft **evaluation rubric mapping**
+
+---
+
+## 1️⃣1️⃣ Current Implementation Snapshot (Living Status)
+
+This section is the source of truth for future contributors and LLM agents.
+
+### Last Updated
+
+- Date: **2026-03-22**
+- Branch at update time: **test-jest**
+- Goal completed in this cycle: **PR 1 (Backend Jest + ESM runtime stabilization)**
+
+### What Is Confirmed Working
+
+**Backend runtime and build**
+
+- TypeScript backend build succeeds (`npm --prefix backend run build`)
+- Prisma client generation succeeds
+- Backend app boots with current Express + Prisma stack
+
+**Backend tests (real code path)**
+
+- Auth route tests and auth service tests run against a real Postgres container
+- Test suites pass end-to-end (no fake repository mocking)
+- Jest ESM execution is stabilized via Node VM modules in backend npm scripts
+
+**Jest exit stability**
+
+- Previous issue: "Jest did not exit one second after the test run has completed"
+- Fixed by explicitly closing both Prisma client and underlying pg pool in teardown path
+
+### Key Engineering Decisions Captured
+
+1. **Use ESM-aware Jest config** for this backend (`ts-jest/presets/default-esm` + ESM transform)
+2. **Use real DB integration path for auth tests** (Prisma + Docker Postgres)
+3. **Do not use fake repository mocks** for auth flow validation
+4. **Close all database handles** (Prisma + pool) to prevent hanging Jest process
+5. **Keep test logs quiet but production logs intact** via test-environment logger behavior
+
+### Practical Runbook (Local)
+
+1. Start DB container:
+	- `POSTGRES_USER=annotex POSTGRES_PASSWORD=annotex POSTGRES_DB=annotex_db docker compose up -d db`
+2. Sync DB schema to current Prisma models:
+	- `cd backend && DATABASE_URL="postgresql://annotex:annotex@localhost:5433/annotex_db?schema=public" npx prisma db push --force-reset --accept-data-loss`
+3. Run backend tests:
+	- `DATABASE_URL="postgresql://annotex:annotex@localhost:5433/annotex_db?schema=public" npm --prefix backend run test -- --runInBand`
+4. Rebuild backend:
+	- `npm --prefix backend run build`
+
+### Known Caveats / Notes
+
+- Existing historical Prisma migration SQL in repo may not match current Prisma models. Use `db push --force-reset` for local test DB alignment during active development.
+- Blockchain service routes are present, but wallet/private-key values must be valid for payout execution paths.
+- Current frontend is auth + dashboard shell ready, but task list/submission UI still needs the next implementation PR.
+
+### Recommended Next PR Sequence (After PR 1)
+
+1. **PR 2:** Expand backend tests for tasks + labels (real DB path)
+2. **PR 3:** Complete full docker-compose orchestration (frontend + backend + db)
+3. **PR 4:** Replace dashboard placeholders with real task listing and fetch flow
+4. **PR 5:** Implement label submission UI + API integration
+5. **PR 6:** Sync README and backend docs to actual architecture and runbooks
+
+### Definition of Done for Current Cycle
+
+- Backend tests execute instead of failing at parser/runtime init
+- Existing auth tests run end-to-end with real Prisma + Postgres
+- Jest process exits cleanly after test completion
