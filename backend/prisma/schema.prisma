@@ -31,6 +31,7 @@ model User {
   tasks          Task[]        @relation("TaskAssignee")
   datasets       Dataset[]
   labels         Label[]
+  payouts        Payout[]
   transactions   Transaction[]
 
   @@map("users")
@@ -44,6 +45,13 @@ model Dataset {
   filePath        String
   totalRecords    Int           @default(0)
   labeledRecords  Int           @default(0)
+  labelType       String        @default("text")
+  labelOptions    Json?
+  labelSchema     Json?
+  totalRewardSOL  Float         @default(0)
+  rewardPerRecord Float         @default(0)
+  maxLabelsPerRecord Int        @default(3)
+  consensusThreshold Float      @default(0.67)
   schema          Json?
   validationRules Json?
   isActive        Boolean       @default(true)
@@ -53,8 +61,28 @@ model Dataset {
 
   createdBy       User          @relation(fields: [createdById], references: [id])
   tasks           Task[]
+  records         DataRecord[]
+  payouts         Payout[]
 
   @@map("datasets")
+}
+
+model DataRecord {
+  id              String        @id @default(uuid()) @db.Uuid
+  recordNumber    Int
+  rawData         Json
+  isLabeled       Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  datasetId       String        @db.Uuid
+
+  dataset         Dataset       @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  tasks           Task[]
+  labels          Label[]
+
+  @@unique([datasetId, recordNumber])
+  @@index([datasetId])
+  @@map("data_records")
 }
 
 model Task {
@@ -71,12 +99,16 @@ model Task {
   createdAt          DateTime      @default(now())
   updatedAt          DateTime      @updatedAt
   datasetId          String        @db.Uuid
+  recordId           String?       @db.Uuid
   assignedToId       String?       @db.Uuid
 
   dataset            Dataset       @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  record             DataRecord?   @relation(fields: [recordId], references: [id], onDelete: SetNull)
   assignedTo         User?         @relation("TaskAssignee", fields: [assignedToId], references: [id])
   labels             Label[]
 
+  @@index([datasetId])
+  @@index([recordId])
   @@map("tasks")
 }
 
@@ -91,12 +123,38 @@ model Label {
   metadata        Json?
   createdAt       DateTime      @default(now())
   taskId          String        @db.Uuid
+  recordId        String?       @db.Uuid
   contributorId   String        @db.Uuid
 
   task            Task          @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  record          DataRecord?   @relation(fields: [recordId], references: [id], onDelete: SetNull)
   contributor     User          @relation(fields: [contributorId], references: [id])
+  payout          Payout?
 
+  @@index([taskId])
+  @@index([recordId])
   @@map("labels")
+}
+
+model Payout {
+  id              String        @id @default(uuid()) @db.Uuid
+  amountSOL       Float
+  status          String        @default("pending")
+  txHash          String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  processedAt     DateTime?
+  contributorId   String        @db.Uuid
+  datasetId       String        @db.Uuid
+  labelId         String?       @unique @db.Uuid
+
+  contributor     User          @relation(fields: [contributorId], references: [id])
+  dataset         Dataset       @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  label           Label?        @relation(fields: [labelId], references: [id], onDelete: SetNull)
+
+  @@index([contributorId])
+  @@index([datasetId])
+  @@map("payouts")
 }
 
 model Transaction {
