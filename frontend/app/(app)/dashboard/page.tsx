@@ -251,13 +251,13 @@ export default function DashboardPage() {
           {/* Admin Action Buttons */}
           <div className="grid gap-4 md:grid-cols-3">
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              📋 Fetch all tasks
+              Fetch all tasks
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              📊 View statistics
+              View statistics
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              💰 View transactions
+              View transactions
             </button>
           </div>
 
@@ -292,7 +292,7 @@ export default function DashboardPage() {
                   value={newTaskReward}
                 />
                 <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  ✨ Create Task
+                  Create Task
                 </button>
               </form>
             </article>
@@ -320,7 +320,7 @@ export default function DashboardPage() {
 
           {/* Label Review Section */}
           <article className="card rounded-[1.75rem] p-6">
-            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📋 Label review queue</h2>
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Label review queue</h2>
             <p className="mt-2 text-sm text-muted">Approve or reject submitted labels from contributors.</p>
             <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
               <p>Label review functionality: API integration pending</p>
@@ -330,7 +330,7 @@ export default function DashboardPage() {
 
           {/* Payout Management */}
           <article className="card rounded-[1.75rem] p-6">
-            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">💳 Payout management</h2>
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Payout management</h2>
             <p className="mt-2 text-sm text-muted">Process and review cryptocurrency payouts for contributors.</p>
             <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
               <p>Payout processing: Configure blockchain credentials and wallet addresses.</p>
@@ -346,10 +346,10 @@ export default function DashboardPage() {
           {/* Validator Action Buttons */}
           <div className="grid gap-4 md:grid-cols-2">
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              📋 Load labels to review
+              Load labels to review
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              📊 View metrics
+              View metrics
             </button>
           </div>
 
@@ -357,7 +357,7 @@ export default function DashboardPage() {
 
           {/* Label Review Queue */}
           <article className="card rounded-[1.75rem] p-6">
-            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">🔍 Labels pending review</h2>
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Labels pending review</h2>
             <p className="mt-2 text-sm text-muted">Review submitted labels and approve quality work from contributors.</p>
 
             <div className="mt-4 space-y-3">
@@ -379,7 +379,7 @@ export default function DashboardPage() {
                           onClick={() => approveLabel(task.id)}
                           type="button"
                         >
-                          ✓ Approve
+                          Approve
                         </button>
                         <button
                           className="btn-secondary px-3 py-1 text-sm"
@@ -387,7 +387,7 @@ export default function DashboardPage() {
                           onClick={() => rejectLabel(task.id)}
                           type="button"
                         >
-                          ✗ Reject
+                          Reject
                         </button>
                       </div>
                     </div>
@@ -401,7 +401,7 @@ export default function DashboardPage() {
 
           {/* Quality Metrics */}
           <article className="card rounded-[1.75rem] p-6">
-            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📊 Quality metrics</h2>
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Quality metrics</h2>
             <dl className="mt-4 space-y-2 text-sm">
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Labels reviewed</dt>
@@ -426,13 +426,13 @@ export default function DashboardPage() {
           {/* Contributor Action Buttons */}
           <div className="grid gap-4 md:grid-cols-3">
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              📋 Refresh tasks
+              Refresh tasks
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              📊 Load performance
+              Load performance
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              💰 Load transactions
+              Load transactions
             </button>
           </div>
 
@@ -443,7 +443,7 @@ export default function DashboardPage() {
             {/* Task Queue */}
             <article className="card rounded-[1.75rem] p-6">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📋 Available tasks</h2>
+                <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Available tasks</h2>
                 <span className="text-sm text-muted">{tasks.length} available</span>
               </div>
 
@@ -487,7 +487,7 @@ export default function DashboardPage() {
 
             {/* Submit Label + Wallet */}
             <article className="card rounded-[1.75rem] p-6">
-              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">✏️ Submit label</h2>
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Submit label</h2>
               <p className="mt-2 text-sm text-muted">Selected: {activeTask?.title ?? "none"}</p>
 
               <form className="mt-4 space-y-3" onSubmit={submitLabel}>
@@ -504,7 +504,7 @@ export default function DashboardPage() {
 
               <hr className="my-6 border-black/10" />
 
-              <h3 className="font-semibold">🪙 Wallet address</h3>
+              <h3 className="font-semibold">Wallet address</h3>
               <form className="mt-3 space-y-3" onSubmit={connectWallet}>
                 <input
                   className="field"
@@ -523,7 +523,7 @@ export default function DashboardPage() {
           <div className="grid gap-5 lg:grid-cols-2">
             {/* Performance Stats */}
             <article className="card rounded-[1.75rem] p-6">
-              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📊 Performance</h2>
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Performance</h2>
               <dl className="mt-4 space-y-2 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">Total labels</dt>
@@ -548,7 +548,7 @@ export default function DashboardPage() {
 
             {/* Earnings & Transactions */}
             <article className="card rounded-[1.75rem] p-6">
-              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">💰 Earnings</h2>
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Earnings</h2>
               <div className="mt-4 rounded-2xl border border-black/10 bg-white/70 p-4">
                 <p className="text-2xl font-bold text-foreground">{performance?.statistics?.totalEarnings ?? "0"} SOL</p>
                 <p className="mt-1 text-sm text-muted">Total earnings available</p>
