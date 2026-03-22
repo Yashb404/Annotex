@@ -3,6 +3,22 @@ import { AppError, asyncHandler } from '../middlewares/errorHandler';
 import { DatasetService } from '../services/dataset.service';
 import { ApiResponse } from '../types';
 
+function parseMaybeJson(input: unknown, fieldName: string): unknown {
+  if (input === undefined || input === null || input === '') {
+    return undefined;
+  }
+
+  if (typeof input !== 'string') {
+    return input;
+  }
+
+  try {
+    return JSON.parse(input);
+  } catch {
+    throw new AppError(`Invalid JSON for ${fieldName}`, 400);
+  }
+}
+
 export class DatasetController {
   private datasetService: DatasetService;
 
@@ -17,7 +33,10 @@ export class DatasetController {
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
 
-    const result = await this.datasetService.getAllDatasets(page, limit);
+    const result = await this.datasetService.getAllDatasets(page, limit, {
+      id: req.userId!,
+      role: req.user?.role ?? 'contributor',
+    });
 
     const response: ApiResponse = {
       success: true,
@@ -37,12 +56,29 @@ export class DatasetController {
       throw new AppError('No file uploaded', 400);
     }
 
-    const { name, description } = req.body;
+    const {
+      name,
+      description,
+      labelType,
+      labelOptions,
+      labelSchema,
+      totalRewardSOL,
+      maxLabelsPerRecord,
+      consensusThreshold,
+    } = req.body;
     const dataset = await this.datasetService.uploadDataset(
       name,
       description,
       req.file,
-      req.userId!
+      req.userId!,
+      {
+        labelType,
+        labelOptions: parseMaybeJson(labelOptions, 'labelOptions'),
+        labelSchema: parseMaybeJson(labelSchema, 'labelSchema'),
+        totalRewardSOL: totalRewardSOL !== undefined ? Number(totalRewardSOL) : undefined,
+        maxLabelsPerRecord: maxLabelsPerRecord !== undefined ? Number(maxLabelsPerRecord) : undefined,
+        consensusThreshold: consensusThreshold !== undefined ? Number(consensusThreshold) : undefined,
+      }
     );
 
     const response: ApiResponse = {
@@ -53,6 +89,24 @@ export class DatasetController {
     };
 
     res.status(201).json(response);
+  });
+
+  /**
+   * Publish dataset into tasks
+   */
+  publishDataset = asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const batchSize = req.body.batchSize ? Number(req.body.batchSize) : undefined;
+    const result = await this.datasetService.publishDataset(id, req.userId!, batchSize);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Dataset published successfully',
+      data: result,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
   });
 
   /**

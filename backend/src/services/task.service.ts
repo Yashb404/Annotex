@@ -87,6 +87,7 @@ export class TaskService {
       where: { id: taskId },
       include: {
         dataset: true,
+        record: true,
         assignedTo: true,
         labels: true,
       },
@@ -97,6 +98,43 @@ export class TaskService {
     }
 
     return task;
+  }
+
+  /**
+   * Fetch records for a task.
+   */
+  async getTaskRecords(taskId: string) {
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        dataset: true,
+        record: true,
+      },
+    });
+
+    if (!task) {
+      throw new AppError('Task not found', 404);
+    }
+
+    if (task.record) {
+      return {
+        taskId: task.id,
+        datasetId: task.datasetId,
+        records: [task.record],
+      };
+    }
+
+    const records = await prisma.dataRecord.findMany({
+      where: { datasetId: task.datasetId },
+      orderBy: { recordNumber: 'asc' },
+      take: 100,
+    });
+
+    return {
+      taskId: task.id,
+      datasetId: task.datasetId,
+      records,
+    };
   }
 
   /**

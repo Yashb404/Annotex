@@ -44,6 +44,7 @@ router.post(
   authorize(UserRole.CONTRIBUTOR, UserRole.VALIDATOR),
   validate([
     body('taskId').isUUID(),
+    body('recordId').optional().isUUID(),
     body('value').trim().notEmpty(),
     body('confidence').optional().isFloat({ min: 0, max: 1 }),
     body('timeSpentSeconds').optional().isInt({ min: 0 }),
@@ -99,6 +100,25 @@ router.get(
   authenticate,
   validate([param('taskId').isUUID()]),
   labelController.getTaskLabels
+);
+
+router.post(
+  '/:id/approve',
+  authenticate,
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
+  validate([param('id').isUUID()]),
+  labelController.approveLabel
+);
+
+router.post(
+  '/:id/reject',
+  authenticate,
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
+  validate([
+    param('id').isUUID(),
+    body('reason').optional().trim().isLength({ min: 3, max: 300 }),
+  ]),
+  labelController.rejectLabel
 );
 
 export default router;
