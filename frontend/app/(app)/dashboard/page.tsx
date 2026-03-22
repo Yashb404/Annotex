@@ -1,81 +1,574 @@
 "use client";
 
-import { useAuth } from "@/components/providers/auth-provider";
+import { FormEvent, useMemo, useState } from "react";
 
-const activity = [
-  { label: "Active tasks", value: "18", detail: "Available to contributors right now" },
-  { label: "Awaiting validation", value: "7", detail: "Submissions ready for validator review" },
-  { label: "Payout batch", value: "3", detail: "Approved payouts staged for blockchain processing" },
-];
+import { useAuth } from "@/components/providers/auth-provider";
+import { AdminOnly, ContributorOnly, ValidatorOnly } from "@/components/rbac";
+import { usePermissions } from "@/components/rbac/use-permissions";
+import { API_BASE_URL } from "@/lib/constants";
+
+type Task = {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  reward: number;
+  requiredLabels: number;
+  submittedLabels: number;
+};
+
+type Transaction = {
+  id: string;
+  amount: number;
+  status: string;
+  transactionHash?: string | null;
+  createdAt: string;
+};
+
+type UserPerformance = {
+  statistics?: {
+    totalLabels: number;
+    acceptedLabels: number;
+    accuracyRate: string;
+    averageTimePerLabel: number;
+    totalEarnings: number;
+  };
+};
+
+type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data?: T;
+};
 
 export default function DashboardPage() {
-  const { user, isLoading } = useAuth();
+  const { user, accessToken, isLoading } = useAuth();
+  const permissions = usePermissions();
+
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [performance, setPerformance] = useState<UserPerformance | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string>("");
+  const [labelValue, setLabelValue] = useState<string>("");
+  const [walletAddress, setWalletAddress] = useState<string>(user?.walletAddress ?? "");
+  const [isBusy, setIsBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string>("");
+  const [newTaskTitle, setNewTaskTitle] = useState<string>("");
+  const [newTaskDescription, setNewTaskDescription] = useState<string>("");
+  const [newTaskReward, setNewTaskReward] = useState<string>("");
+
+  const canCallApi = Boolean(accessToken);
+
+  const activeTask = useMemo(() => tasks.find((task) => task.id === selectedTaskId), [tasks, selectedTaskId]);
+
+  const request = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    if (!accessToken) {
+      throw new Error("Missing session token. Please sign in again.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        ...(init?.headers ?? {}),
+      },
+    });
+
+    const payload = (await response.json()) as ApiEnvelope<T>;
+
+    if (!response.ok || !payload.success || payload.data === undefined) {
+      throw new Error(payload.message || "Request failed");
+    }
+
+    return payload.data;
+  };
+
+  const withFeedback = async (action: () => Promise<void>, successText: string) => {
+    setIsBusy(true);
+    setFeedback("");
+
+    try {
+      await action();
+      setFeedback(successText);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Operation failed");
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const fetchTasks = async () => {
+    await withFeedback(async () => {
+      const data = await request<{ tasks: Task[] }>("/tasks?limit=25");
+      setTasks(data.tasks ?? []);
+
+      if (!selectedTaskId && data.tasks?.length) {
+        setSelectedTaskId(data.tasks[0].id);
+      }
+    }, "Tasks refreshed from backend.");
+  };
+
+  const assignTask = async (taskId: string) => {
+    await withFeedback(async () => {
+      await request(`/tasks/${taskId}/assign`, { method: "POST" });
+      await fetchTasks();
+    }, "Task assigned successfully.");
+  };
+
+  const submitLabel = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!selectedTaskId || !labelValue.trim()) {
+      setFeedback("Select a task and enter a label value.");
+      return;
+    }
+
+    await withFeedback(async () => {
+      await request("/labels", {
+        method: "POST",
+        body: JSON.stringify({
+          taskId: selectedTaskId,
+          value: labelValue.trim(),
+          confidence: 1,
+        }),
+      });
+      setLabelValue("");
+      await fetchTasks();
+    }, "Label submitted.");
+  };
+
+  const connectWallet = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!walletAddress.trim()) {
+      setFeedback("Enter a wallet address.");
+      return;
+    }
+
+    await withFeedback(async () => {
+      await request("/blockchain/connect-wallet", {
+        method: "POST",
+        body: JSON.stringify({ walletAddress: walletAddress.trim() }),
+      });
+    }, "Wallet connected.");
+  };
+
+  const fetchUserPerformance = async () => {
+    await withFeedback(async () => {
+      const data = await request<UserPerformance>("/analytics/user-performance");
+      setPerformance(data);
+    }, "Performance metrics loaded.");
+  };
+
+  const fetchTransactions = async () => {
+    await withFeedback(async () => {
+      const data = await request<{ transactions: Transaction[] }>("/blockchain/transactions?limit=10");
+      setTransactions(data.transactions ?? []);
+    }, "Transactions loaded.");
+  };
+
+  const createTask = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!newTaskTitle.trim() || !newTaskDescription.trim() || !newTaskReward.trim()) {
+      setFeedback("Fill in all task fields.");
+      return;
+    }
+
+    await withFeedback(async () => {
+      await request("/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          title: newTaskTitle.trim(),
+          description: newTaskDescription.trim(),
+          reward: parseFloat(newTaskReward),
+        }),
+      });
+      setNewTaskTitle("");
+      setNewTaskDescription("");
+      setNewTaskReward("");
+      await fetchTasks();
+    }, "Task created successfully.");
+  };
+
+  const approveLabel = async (labelId: string) => {
+    await withFeedback(async () => {
+      await request(`/labels/${labelId}/approve`, { method: "POST" });
+      setFeedback("Label approved.");
+    }, "Label approved.");
+  };
+
+  const rejectLabel = async (labelId: string) => {
+    await withFeedback(async () => {
+      await request(`/labels/${labelId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: "Did not meet quality standards" }),
+      });
+      setFeedback("Label rejected.");
+    }, "Label rejected.");
+  };
+
+  const triggerPayout = async (userId: string) => {
+    await withFeedback(async () => {
+      await request("/payouts/trigger", {
+        method: "POST",
+        body: JSON.stringify({ userId }),
+      });
+      setFeedback("Payout triggered successfully.");
+    }, "Payout triggered.");
+  };
 
   return (
     <section className="space-y-8">
+      {/* Welcome Section */}
       <div className="card rounded-4xl p-6 md:p-8">
-        <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div className="space-y-3">
-            <p className="eyebrow text-sm text-muted">Dashboard</p>
+            <p className="eyebrow text-sm text-muted">
+              {permissions.isAdmin() ? "Admin Dashboard" : permissions.isValidator() ? "Validator Hub" : "Contributor Workspace"}
+            </p>
             <h1 className="font-mono text-3xl font-semibold tracking-[-0.05em] md:text-5xl">
-              {isLoading ? "Loading your workspace..." : `Good to see you, ${user?.firstName ?? "operator"}.`}
+              {isLoading ? "Loading workspace..." : `Welcome, ${user?.firstName ?? "User"}`}
             </h1>
-            <p className="max-w-2xl text-sm leading-7 text-muted md:text-base">
-              This shell is live against the backend auth flow. Next PRs can layer task discovery, submissions, and admin tooling into the same protected structure.
+            <p className="max-w-3xl text-sm leading-7 text-muted md:text-base">
+              {permissions.isAdmin() && "Manage tasks, review labels, approve quality work, and process contributor payouts."}
+              {permissions.isValidator() && "Review submitted labels, approve quality work, and monitor platform metrics."}
+              {permissions.isContributor() &&
+                "Browse available labeling tasks, submit your annotations, track your accuracy, and manage wallet for payouts."}
             </p>
           </div>
           <div className="rounded-3xl border border-black/8 bg-white/60 px-4 py-3 text-sm text-muted">
             <div>Role</div>
-            <div className="mt-1 font-mono text-lg font-semibold text-foreground">{user?.role ?? "unavailable"}</div>
+            <div className="mt-1 font-mono text-lg font-semibold text-foreground">{user?.role ?? "unknown"}</div>
           </div>
         </div>
       </div>
-      <div className="grid gap-5 xl:grid-cols-3">
-        {activity.map((item) => (
-          <article key={item.label} className="card rounded-[1.75rem] p-6">
-            <p className="eyebrow text-xs text-muted">{item.label}</p>
-            <p className="mt-4 font-mono text-4xl font-semibold tracking-[-0.05em]">{item.value}</p>
-            <p className="mt-3 text-sm leading-6 text-muted">{item.detail}</p>
-          </article>
-        ))}
-      </div>
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-        <article className="card rounded-[1.75rem] p-6">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="eyebrow text-xs text-muted">Ready for PR 5</p>
-              <h2 className="mt-2 font-mono text-2xl font-semibold tracking-[-0.04em]">Task workspace placeholder</h2>
-            </div>
-            <span className="rounded-full bg-brand/12 px-3 py-1 text-xs font-semibold text-brand-deep">
-              Protected route live
-            </span>
+
+      {/* Admin Dashboard */}
+      <AdminOnly role={user?.role}>
+        <div className="space-y-5">
+          {/* Admin Action Buttons */}
+          <div className="grid gap-4 md:grid-cols-3">
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
+              📋 Fetch all tasks
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
+              📊 View statistics
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
+              💰 View transactions
+            </button>
           </div>
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-muted">
-            The shell is prepared for task list, task detail, assignment status, and submission forms. This page stays intentionally thin so the next feature PR can land without reworking navigation or auth state.
-          </p>
-        </article>
-        <article className="card rounded-[1.75rem] p-6">
-          <p className="eyebrow text-xs text-muted">Current profile</p>
-          <dl className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Email</dt>
-              <dd className="text-right font-medium">{user?.email ?? "-"}</dd>
+
+          {feedback ? <div className="rounded-2xl border border-black/10 bg-white/70 px-4 py-3 text-sm">{feedback}</div> : null}
+
+          {/* Task Management Section */}
+          <div className="grid gap-5 lg:grid-cols-[1.5fr_0.85fr]">
+            {/* Create New Task */}
+            <article className="card rounded-[1.75rem] p-6">
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Create new task</h2>
+              <p className="mt-2 text-sm text-muted">Set up a new data labeling task for contributors.</p>
+
+              <form className="mt-4 space-y-3" onSubmit={createTask}>
+                <input
+                  className="field"
+                  onChange={(event) => setNewTaskTitle(event.target.value)}
+                  placeholder="Task title (e.g., 'Classify sentiment in tweets')"
+                  value={newTaskTitle}
+                />
+                <textarea
+                  className="field min-h-20"
+                  onChange={(event) => setNewTaskDescription(event.target.value)}
+                  placeholder="Task description and instructions"
+                  value={newTaskDescription}
+                />
+                <input
+                  className="field"
+                  onChange={(event) => setNewTaskReward(event.target.value)}
+                  placeholder="Reward amount (e.g., 0.5)"
+                  type="number"
+                  step="0.01"
+                  value={newTaskReward}
+                />
+                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
+                  ✨ Create Task
+                </button>
+              </form>
+            </article>
+
+            {/* Task List Overview */}
+            <article className="card rounded-[1.75rem] p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Tasks</h2>
+                <span className="text-sm text-muted">{tasks.length}</span>
+              </div>
+
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {tasks.slice(0, 10).map((task) => (
+                  <div key={task.id} className="rounded-lg border border-black/10 bg-white/50 p-3 text-sm">
+                    <p className="font-semibold truncate">{task.title}</p>
+                    <p className="text-xs text-muted">
+                      Status: {task.status} | Reward: {task.reward} | {task.submittedLabels}/{task.requiredLabels} labels
+                    </p>
+                  </div>
+                ))}
+                {!tasks.length ? <p className="text-sm text-muted">No tasks yet.</p> : null}
+              </div>
+            </article>
+          </div>
+
+          {/* Label Review Section */}
+          <article className="card rounded-[1.75rem] p-6">
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📋 Label review queue</h2>
+            <p className="mt-2 text-sm text-muted">Approve or reject submitted labels from contributors.</p>
+            <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
+              <p>Label review functionality: API integration pending</p>
+              <p className="mt-2">Buttons for approve/reject will appear once backend endpoints are ready.</p>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Wallet</dt>
-              <dd className="max-w-56 truncate text-right font-medium">{user?.walletAddress ?? "Not connected"}</dd>
+          </article>
+
+          {/* Payout Management */}
+          <article className="card rounded-[1.75rem] p-6">
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">💳 Payout management</h2>
+            <p className="mt-2 text-sm text-muted">Process and review cryptocurrency payouts for contributors.</p>
+            <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
+              <p>Payout processing: Configure blockchain credentials and wallet addresses.</p>
+              <p className="mt-2">Connected to backend payout service when ready.</p>
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Tasks completed</dt>
-              <dd className="font-medium">{user?.tasksCompleted ?? 0}</dd>
+          </article>
+        </div>
+      </AdminOnly>
+
+      {/* Validator Dashboard */}
+      <ValidatorOnly role={user?.role}>
+        <div className="space-y-5">
+          {/* Validator Action Buttons */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
+              📋 Load labels to review
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
+              📊 View metrics
+            </button>
+          </div>
+
+          {feedback ? <div className="rounded-2xl border border-black/10 bg-white/70 px-4 py-3 text-sm">{feedback}</div> : null}
+
+          {/* Label Review Queue */}
+          <article className="card rounded-[1.75rem] p-6">
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">🔍 Labels pending review</h2>
+            <p className="mt-2 text-sm text-muted">Review submitted labels and approve quality work from contributors.</p>
+
+            <div className="mt-4 space-y-3">
+              {tasks.length > 0 ? (
+                tasks.map((task) => (
+                  <div key={task.id} className="rounded-lg border border-black/10 bg-white/50 p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1">
+                        <p className="font-semibold">{task.title}</p>
+                        <p className="mt-1 text-sm text-muted">{task.description}</p>
+                        <p className="mt-2 text-xs text-muted">
+                          Labels: {task.submittedLabels}/{task.requiredLabels} | Reward: {task.reward}
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <button
+                          className="btn-primary px-3 py-1 text-sm"
+                          disabled={!canCallApi || isBusy}
+                          onClick={() => approveLabel(task.id)}
+                          type="button"
+                        >
+                          ✓ Approve
+                        </button>
+                        <button
+                          className="btn-secondary px-3 py-1 text-sm"
+                          disabled={!canCallApi || isBusy}
+                          onClick={() => rejectLabel(task.id)}
+                          type="button"
+                        >
+                          ✗ Reject
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="text-sm text-muted">No labels pending review. Load labels to see items.</p>
+              )}
             </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted">Accuracy</dt>
-              <dd className="font-medium">{user?.accuracyRate ?? 0}%</dd>
-            </div>
-          </dl>
-        </article>
-      </div>
+          </article>
+
+          {/* Quality Metrics */}
+          <article className="card rounded-[1.75rem] p-6">
+            <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📊 Quality metrics</h2>
+            <dl className="mt-4 space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted">Labels reviewed</dt>
+                <dd>{performance?.statistics?.totalLabels ?? "-"}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted">Approved</dt>
+                <dd>{performance?.statistics?.acceptedLabels ?? "-"}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted">Overall accuracy</dt>
+                <dd>{performance?.statistics?.accuracyRate ? `${performance.statistics.accuracyRate}%` : "-"}</dd>
+              </div>
+            </dl>
+          </article>
+        </div>
+      </ValidatorOnly>
+
+      {/* Contributor Dashboard */}
+      <ContributorOnly role={user?.role}>
+        <div className="space-y-5">
+          {/* Contributor Action Buttons */}
+          <div className="grid gap-4 md:grid-cols-3">
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
+              📋 Refresh tasks
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
+              📊 Load performance
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
+              💰 Load transactions
+            </button>
+          </div>
+
+          {feedback ? <div className="rounded-2xl border border-black/10 bg-white/70 px-4 py-3 text-sm">{feedback}</div> : null}
+
+          {/* Main Contributor Interface */}
+          <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
+            {/* Task Queue */}
+            <article className="card rounded-[1.75rem] p-6">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📋 Available tasks</h2>
+                <span className="text-sm text-muted">{tasks.length} available</span>
+              </div>
+
+              <div className="space-y-3">
+                {tasks.map((task) => (
+                  <div key={task.id} className="rounded-2xl border border-black/10 bg-white/70 p-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <p className="font-semibold">{task.title}</p>
+                        <p className="mt-1 text-sm text-muted">{task.description}</p>
+                        <p className="mt-2 text-xs text-muted">
+                          Reward: <span className="font-semibold text-foreground">{task.reward}</span> | Labels needed:{" "}
+                          {task.submittedLabels}/{task.requiredLabels}
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <button
+                          className="btn-secondary whitespace-nowrap"
+                          disabled={!canCallApi || isBusy}
+                          onClick={() => setSelectedTaskId(task.id)}
+                          type="button"
+                        >
+                          Select
+                        </button>
+                        <button
+                          className="btn-primary whitespace-nowrap"
+                          disabled={!canCallApi || isBusy}
+                          onClick={() => assignTask(task.id)}
+                          type="button"
+                        >
+                          Join
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                {!tasks.length ? <p className="text-sm text-muted">No tasks available. Check back soon!</p> : null}
+              </div>
+            </article>
+
+            {/* Submit Label + Wallet */}
+            <article className="card rounded-[1.75rem] p-6">
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">✏️ Submit label</h2>
+              <p className="mt-2 text-sm text-muted">Selected: {activeTask?.title ?? "none"}</p>
+
+              <form className="mt-4 space-y-3" onSubmit={submitLabel}>
+                <textarea
+                  className="field min-h-28"
+                  onChange={(event) => setLabelValue(event.target.value)}
+                  placeholder="Enter your label value"
+                  value={labelValue}
+                />
+                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
+                  Submit label
+                </button>
+              </form>
+
+              <hr className="my-6 border-black/10" />
+
+              <h3 className="font-semibold">🪙 Wallet address</h3>
+              <form className="mt-3 space-y-3" onSubmit={connectWallet}>
+                <input
+                  className="field"
+                  onChange={(event) => setWalletAddress(event.target.value)}
+                  placeholder="0x..."
+                  value={walletAddress}
+                />
+                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
+                  Save address
+                </button>
+              </form>
+            </article>
+          </div>
+
+          {/* Performance & Earnings */}
+          <div className="grid gap-5 lg:grid-cols-2">
+            {/* Performance Stats */}
+            <article className="card rounded-[1.75rem] p-6">
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">📊 Performance</h2>
+              <dl className="mt-4 space-y-2 text-sm">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Total labels</dt>
+                  <dd className="font-semibold">{performance?.statistics?.totalLabels ?? "-"}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Accepted</dt>
+                  <dd className="font-semibold">{performance?.statistics?.acceptedLabels ?? "-"}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Accuracy rate</dt>
+                  <dd className="font-semibold">
+                    {performance?.statistics?.accuracyRate ? `${performance.statistics.accuracyRate}%` : "-"}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">Avg time/label</dt>
+                  <dd className="font-semibold">{performance?.statistics?.averageTimePerLabel ?? "-"}s</dd>
+                </div>
+              </dl>
+            </article>
+
+            {/* Earnings & Transactions */}
+            <article className="card rounded-[1.75rem] p-6">
+              <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">💰 Earnings</h2>
+              <div className="mt-4 rounded-2xl border border-black/10 bg-white/70 p-4">
+                <p className="text-2xl font-bold text-foreground">{performance?.statistics?.totalEarnings ?? "0"} SOL</p>
+                <p className="mt-1 text-sm text-muted">Total earnings available</p>
+              </div>
+
+              <h3 className="mt-6 font-semibold text-sm">Recent transactions</h3>
+              <div className="mt-3 space-y-2 max-h-40 overflow-y-auto">
+                {transactions.map((transaction) => (
+                  <div key={transaction.id} className="rounded-lg border border-black/10 bg-white/50 p-2 text-xs">
+                    <p className="font-semibold">{transaction.status}</p>
+                    <p className="text-muted">{transaction.amount} SOL</p>
+                    <p className="text-muted">{new Date(transaction.createdAt).toLocaleDateString()}</p>
+                  </div>
+                ))}
+                {!transactions.length ? <p className="text-sm text-muted">No transactions yet.</p> : null}
+              </div>
+            </article>
+          </div>
+        </div>
+      </ContributorOnly>
     </section>
   );
 }
