@@ -4,8 +4,9 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useTasks } from '@/hooks/use-tasks';
-import { useTaskLabels } from '@/hooks/use-labels';
+import { useTaskLabels, useSubmitLabel } from '@/hooks/use-labels';
 import { LabelSubmitForm } from '@/components/label-submit-form';
+import { SubmissionFeedback, SubmissionResult } from '@/components/label-submission-feedback';
 import { usePermissions } from '@/components/rbac/use-permissions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,9 +23,11 @@ export default function TaskDetailsPage() {
   
   const { tasks, loading: tasksLoading } = useTasks();
   const { labels, loading: labelsLoading, refetch: refetchLabels } = useTaskLabels(taskId);
+  const { lastSubmittedLabel, feedback: submitFeedback, error: submitError } = useSubmitLabel();
   const { isContributor, isValidator } = usePermissions();
 
   const [showForm, setShowForm] = useState(false);
+  const [showResult, setShowResult] = useState(false);
 
   // Find current task
   const task = tasks.find((t) => t.id === taskId);
@@ -178,6 +181,20 @@ export default function TaskDetailsPage() {
             )}
           </div>
 
+          {/* Show Result if submission was successful */}
+          {lastSubmittedLabel && showResult && (
+            <SubmissionResult
+              labelValue={lastSubmittedLabel.value}
+              confidence={lastSubmittedLabel.confidence}
+              submittedAt={lastSubmittedLabel.createdAt}
+              onContinue={() => {
+                setShowResult(false);
+                setShowForm(true);
+              }}
+            />
+          )}
+
+          {/* Show form or start button */}
           {!showForm ? (
             <Button
               onClick={() => setShowForm(true)}
@@ -191,7 +208,13 @@ export default function TaskDetailsPage() {
               taskTitle={task.title}
               onSuccess={() => {
                 setShowForm(false);
+                setShowResult(true);
                 void refetchLabels();
+                // Auto hide result after 5 seconds
+                setTimeout(() => {
+                  setShowResult(false);
+                  setShowForm(true);
+                }, 5000);
               }}
               onCancel={() => setShowForm(false)}
             />
