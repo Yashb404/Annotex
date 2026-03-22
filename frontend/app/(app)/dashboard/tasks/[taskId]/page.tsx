@@ -1,0 +1,220 @@
+'use client';
+
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { useTasks } from '@/hooks/use-tasks';
+import { useTaskLabels } from '@/hooks/use-labels';
+import { LabelSubmitForm } from '@/components/label-submit-form';
+import { usePermissions } from '@/components/rbac/use-permissions';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+
+/**
+ * TaskDetailsPage - Detailed view of a single task with label submission
+ */
+export default function TaskDetailsPage() {
+  const params = useParams();
+  const taskId = params.taskId as string;
+  
+  const { tasks, loading: tasksLoading } = useTasks();
+  const { labels, loading: labelsLoading, refetch: refetchLabels } = useTaskLabels(taskId);
+  const { isContributor, isValidator } = usePermissions();
+
+  const [showForm, setShowForm] = useState(false);
+
+  // Find current task
+  const task = tasks.find((t) => t.id === taskId);
+
+  if (tasksLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+      </div>
+    );
+  }
+
+  if (!task) {
+    return (
+      <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
+        <p className="text-lg font-semibold text-red-900">Task not found</p>
+        <p className="text-sm text-red-700 mt-2">The task you're looking for doesn't exist or has been removed.</p>
+        <Link href="/dashboard">
+          <Button variant="outline" className="mt-4">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Dashboard
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const progressPercent = task.requiredLabels
+    ? (task.submittedLabels / task.requiredLabels) * 100
+    : 0;
+
+  const canSubmitLabel = isContributor || isValidator;
+
+  return (
+    <div className="space-y-8">
+      {/* Header with Back Button */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link href="/dashboard/tasks">
+            <Button variant="outline" size="sm">
+              <ArrowLeft className="w-4 h-4" />
+            </Button>
+          </Link>
+          <h1 className="text-3xl font-bold">{task.title}</h1>
+        </div>
+        <Badge className="text-lg px-3 py-1">
+          {task.status.replace('_', ' ').toUpperCase()}
+        </Badge>
+      </div>
+
+      {/* Task Info Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Reward */}
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold text-gray-600 uppercase">Reward</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">◎ {task.reward.toFixed(2)}</p>
+        </div>
+
+        {/* Dataset */}
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold text-gray-600 uppercase">Dataset</p>
+          <p className="text-lg font-semibold text-gray-900 mt-2">{task.dataset?.name || 'Unknown'}</p>
+        </div>
+
+        {/* Required Labels */}
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold text-gray-600 uppercase">Required Labels</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">{task.requiredLabels}</p>
+        </div>
+
+        {/* Consensus Threshold */}
+        <div className="rounded-lg border p-4">
+          <p className="text-xs font-semibold text-gray-600 uppercase">Consensus</p>
+          <p className="text-2xl font-bold text-gray-900 mt-2">{(task.consensusThreshold * 100).toFixed(0)}%</p>
+        </div>
+      </div>
+
+      {/* Description */}
+      <div className="rounded-lg border p-6 space-y-4">
+        <h2 className="text-xl font-semibold">Description</h2>
+        <p className="text-gray-700 leading-relaxed">{task.description}</p>
+        <div className="flex items-center gap-2 text-sm text-gray-600 pt-4 border-t">
+          <span>Created {formatDistanceToNow(new Date(task.createdAt), { addSuffix: true })}</span>
+          {task.assignedTo && (
+            <>
+              <span>•</span>
+              <span>Assigned to {task.assignedTo.name}</span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Label Progress */}
+      <div className="rounded-lg border p-6 space-y-4">
+        <h2 className="text-xl font-semibold">Label Progress</h2>
+        <div className="space-y-2">
+          <div className="flex justify-between items-center">
+            <p className="text-sm text-gray-600">
+              {task.submittedLabels} / {task.requiredLabels} labels received
+            </p>
+            <p className="text-sm font-semibold text-gray-900">
+              {Math.round(progressPercent)}%
+            </p>
+          </div>
+          <Progress value={progressPercent} className="h-3" />
+        </div>
+
+        {/* Labels List */}
+        {labelsLoading ? (
+          <div className="flex items-center justify-center py-6">
+            <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+          </div>
+        ) : labels.length > 0 ? (
+          <div className="mt-6 space-y-3">
+            <h3 className="font-semibold text-sm">Submitted Labels:</h3>
+            <div className="max-h-64 overflow-y-auto space-y-2">
+              {labels.map((label, idx) => (
+                <div key={label.id} className="flex items-center justify-between p-3 bg-gray-50 rounded">
+                  <div className="flex-1">
+                    <p className="font-medium text-gray-900">
+                      {idx + 1}. {label.value}
+                    </p>
+                    <p className="text-xs text-gray-600">
+                      Confidence: {Math.round(label.confidence * 100)}%
+                    </p>
+                  </div>
+                  <p className="text-xs text-gray-500 whitespace-nowrap ml-4">
+                    {formatDistanceToNow(new Date(label.createdAt), { addSuffix: true })}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-600 py-4">No labels submitted yet</p>
+        )}
+      </div>
+
+      {/* Label Submission Form */}
+      {canSubmitLabel && task.status === 'pending' && (
+        <div className="rounded-lg border p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-semibold">Submit Your Label</h2>
+            {showForm && (
+              <button
+                onClick={() => setShowForm(false)}
+                className="text-sm text-gray-600 hover:text-gray-900"
+              >
+                Hide form
+              </button>
+            )}
+          </div>
+
+          {!showForm ? (
+            <Button
+              onClick={() => setShowForm(true)}
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              Start Labeling
+            </Button>
+          ) : (
+            <LabelSubmitForm
+              taskId={taskId}
+              taskTitle={task.title}
+              onSuccess={() => {
+                setShowForm(false);
+                void refetchLabels();
+              }}
+              onCancel={() => setShowForm(false)}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Disabled State Message */}
+      {!canSubmitLabel && (
+        <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-6 text-center">
+          <p className="text-sm text-yellow-900">
+            You don't have permission to submit labels for this task.
+          </p>
+        </div>
+      )}
+
+      {canSubmitLabel && task.status !== 'pending' && (
+        <div className="rounded-lg border border-gray-300 bg-gray-50 p-6 text-center">
+          <p className="text-sm text-gray-700">
+            This task is no longer accepting submissions ({task.status}).
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
