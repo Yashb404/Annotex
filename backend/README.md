@@ -5,7 +5,7 @@ Production-ready backend for the Annotex data labeling platform built with Node.
 ## Features
 
 - 🔐 **Authentication & Authorization** - JWT-based auth with role-based access control
-- 📊 **Database** - PostgreSQL with TypeORM for robust data management
+- 📊 **Database** - PostgreSQL with Prisma ORM for robust data management
 - 🔄 **Real-time Validation** - Automated majority voting and consensus algorithms
 - ⛓️ **Blockchain Integration** - Ethereum wallet connection and payment processing
 - 📈 **Analytics Dashboard** - Comprehensive metrics and performance tracking
@@ -20,7 +20,7 @@ Production-ready backend for the Annotex data labeling platform built with Node.
 - **Runtime**: Node.js 18+
 - **Language**: TypeScript
 - **Framework**: Express.js
-- **Database**: PostgreSQL with TypeORM
+- **Database**: PostgreSQL with Prisma ORM
 - **Authentication**: JWT with bcrypt
 - **Blockchain**: Ethers.js for Ethereum integration
 - **File Upload**: Multer
@@ -34,16 +34,17 @@ Production-ready backend for the Annotex data labeling platform built with Node.
 ```
 backend/
 ├── src/
-│   ├── config/          # Configuration files
-│   ├── controllers/     # Request handlers
-│   ├── middlewares/     # Custom middleware
-│   ├── models/          # TypeORM entities
-│   ├── routes/          # API routes
-│   ├── services/        # Business logic
-│   ├── types/           # TypeScript types
+│   ├── __tests__/       # Test files with fixtures
+│   ├── config/          # Configuration (database, logging, etc.)
+│   ├── controllers/     # Route handlers
+│   ├── middlewares/     # Custom middleware (auth, validation, etc.)
+│   ├── routes/          # API route definitions
+│   ├── services/        # Business logic (Prisma queries)
+│   ├── types/           # TypeScript types & interfaces
 │   ├── utils/           # Utility functions
-│   ├── app.ts           # Express app setup
-│   └── server.ts        # Entry point
+│   ├── app.ts           # Express app configuration
+│   └── server.ts        # Server entry point
+│   └── prisma/          # Prisma schema & migrations
 ├── logs/                # Application logs
 ├── uploads/             # Uploaded files
 ├── .env.example         # Environment variables template
