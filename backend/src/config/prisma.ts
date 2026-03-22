@@ -60,6 +60,7 @@ if (process.env.NODE_ENV === 'development') {
 export async function disconnectPrisma(): Promise<void> {
   try {
     await prisma.$disconnect();
+    await pool.end();
     logger.info('Prisma disconnected successfully');
   } catch (error) {
     logger.error('Error disconnecting Prisma:', error);

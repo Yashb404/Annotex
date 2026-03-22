@@ -1,75 +1,77 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, beforeEach, describe, expect, it } from '@jest/globals';
 import bcrypt from 'bcrypt';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 
 import { config } from '../../config';
-import { AppDataSource } from '../../config/database';
-import { AppError } from '../../middlewares/errorHandler';
+import { disconnectPrisma, prisma } from '../../config/prisma';
+import { UserRole } from '../../types';
 import { AuthService } from '../auth.service';
-import { buildMockUser, mockRepository, resetMockRepository } from '../../__tests__/helpers/mockRepository';
 
-jest.mock('../../config/logger', () => ({
-  logger: {
-    info: jest.fn(),
-    error: jest.fn(),
-    warn: jest.fn(),
-    debug: jest.fn(),
-  },
-  morganStream: {
-    write: jest.fn(),
-  },
-}));
+function uniqueEmail(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@annotex.dev`;
+}
 
 describe('AuthService', () => {
-  let getRepositorySpy: ReturnType<typeof jest.spyOn>;
+  const service = new AuthService();
 
-  beforeAll(() => {
-    getRepositorySpy = jest.spyOn(AppDataSource, 'getRepository').mockImplementation(() => mockRepository as never);
+  beforeEach(async () => {
+    await prisma.user.deleteMany({
+      where: {
+        email: {
+          contains: '@annotex.dev',
+        },
+      },
+    });
   });
 
-  beforeEach(() => {
-    resetMockRepository();
-  });
-
-  afterAll(() => {
-    getRepositorySpy.mockRestore();
+  afterAll(async () => {
+    await prisma.user.deleteMany({
+      where: {
+        email: {
+          contains: '@annotex.dev',
+        },
+      },
+    });
+    await disconnectPrisma();
   });
 
   it('register hashes the password and returns tokens without exposing the password', async () => {
-    const service = new AuthService();
-    mockRepository.findOne.mockResolvedValueOnce(null);
+    const email = uniqueEmail('register');
 
     const result = await service.register({
-      email: 'new-user@annotex.dev',
+      email,
       password: 'Password123',
       firstName: 'Ava',
       lastName: 'Patel',
     });
 
-    expect(mockRepository.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        email: 'new-user@annotex.dev',
-        firstName: 'Ava',
-        lastName: 'Patel',
-        role: 'contributor',
-      })
-    );
-
-    const createdUser = mockRepository.create.mock.calls[0][0] as { password: string };
-    expect(createdUser.password).not.toBe('Password123');
-    expect(await bcrypt.compare('Password123', createdUser.password)).toBe(true);
+    expect(result.user.email).toBe(email);
     expect(result.user).toEqual(expect.not.objectContaining({ password: expect.anything() }));
     expect(result.accessToken).toEqual(expect.any(String));
     expect(result.refreshToken).toEqual(expect.any(String));
+
+    const dbUser = await prisma.user.findUnique({ where: { email } });
+    expect(dbUser).not.toBeNull();
+    expect(dbUser?.password).not.toBe('Password123');
+    expect(await bcrypt.compare('Password123', dbUser!.password)).toBe(true);
   });
 
   it('register rejects duplicate emails', async () => {
-    const service = new AuthService();
-    mockRepository.findOne.mockResolvedValueOnce(buildMockUser());
+    const email = uniqueEmail('duplicate');
+
+    await prisma.user.create({
+      data: {
+        email,
+        password: await bcrypt.hash('Password123', 12),
+        firstName: 'Ava',
+        lastName: 'Patel',
+        role: UserRole.CONTRIBUTOR,
+      },
+    });
 
     await expect(
       service.register({
-        email: 'ava@annotex.dev',
+        email,
         password: 'Password123',
         firstName: 'Ava',
         lastName: 'Patel',
@@ -81,19 +83,25 @@ describe('AuthService', () => {
   });
 
   it('login rejects invalid passwords', async () => {
-    const service = new AuthService();
-    const hashedPassword = await bcrypt.hash('Password123', 12);
-    mockRepository.findOne.mockResolvedValueOnce(buildMockUser({ password: hashedPassword }));
+    const email = uniqueEmail('invalid-password');
 
-    await expect(service.login('ava@annotex.dev', 'WrongPassword123')).rejects.toMatchObject({
+    await prisma.user.create({
+      data: {
+        email,
+        password: await bcrypt.hash('Password123', 12),
+        firstName: 'Ava',
+        lastName: 'Patel',
+        role: UserRole.CONTRIBUTOR,
+      },
+    });
+
+    await expect(service.login(email, 'WrongPassword123')).rejects.toMatchObject({
       message: 'Invalid credentials',
       statusCode: 401,
     });
   });
 
   it('refreshToken rejects malformed tokens', async () => {
-    const service = new AuthService();
-
     await expect(service.refreshToken('not-a-real-token')).rejects.toMatchObject({
       message: 'Invalid refresh token',
       statusCode: 401,
@@ -101,8 +109,18 @@ describe('AuthService', () => {
   });
 
   it('refreshToken returns a new token pair for an active user', async () => {
-    const service = new AuthService();
-    const user = buildMockUser();
+    const email = uniqueEmail('refresh');
+
+    const user = await prisma.user.create({
+      data: {
+        email,
+        password: await bcrypt.hash('Password123', 12),
+        firstName: 'Ava',
+        lastName: 'Patel',
+        role: UserRole.CONTRIBUTOR,
+      },
+    });
+
     const refreshToken = jwt.sign(
       {
         userId: user.id,
@@ -113,13 +131,6 @@ describe('AuthService', () => {
       { expiresIn: config.jwt.refreshExpiresIn as SignOptions['expiresIn'] }
     );
 
-    mockRepository.findOne.mockResolvedValueOnce({
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      isActive: true,
-    });
-
     const result = await service.refreshToken(refreshToken);
 
     expect(result.accessToken).toEqual(expect.any(String));
@@ -127,10 +138,7 @@ describe('AuthService', () => {
   });
 
   it('getUserProfile throws when the user is missing', async () => {
-    const service = new AuthService();
-    mockRepository.findOne.mockResolvedValueOnce(null);
-
-    await expect(service.getUserProfile('missing-user')).rejects.toMatchObject({
+    await expect(service.getUserProfile('7ee9ea54-8f50-4ef5-8f27-9d14516a9b6a')).rejects.toMatchObject({
       message: 'User not found',
       statusCode: 404,
     });
