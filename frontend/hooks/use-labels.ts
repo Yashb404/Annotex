@@ -137,3 +137,46 @@ export function useTaskLabels(taskId: string) {
 
 // Import React for useEffect
 import React from 'react';
+
+/**
+ * Hook for fetching user's label submission history
+ * Gets all labels submitted by the current user across all tasks
+ */
+export function useLabelHistory() {
+  const [labels, setLabels] = useState<Label[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  const fetchHistory = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await apiClient.get<{
+        success: boolean;
+        data: Label[];
+      }>('/labels/history');
+
+      setLabels(response.data || []);
+    } catch (err) {
+      const apiError = err instanceof ApiError
+        ? err
+        : new ApiError('Failed to fetch label history', 0, err);
+      setError(apiError);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Initial fetch
+  React.useEffect(() => {
+    void fetchHistory();
+  }, [fetchHistory]);
+
+  return {
+    labels,
+    loading,
+    error,
+    refetch: fetchHistory,
+  };
+}
