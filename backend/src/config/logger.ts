@@ -28,35 +28,48 @@ export const logger = winston.createLogger({
   level: config.logging.level,
   format: logFormat,
   defaultMeta: { service: 'annotex-backend' },
-  transports: [
-    // Write all logs to console
-    new winston.transports.Console({
-      format: consoleFormat,
-    }),
-    // Write all logs with level 'error' and below to error.log
-    new winston.transports.File({
-      filename: path.join(config.logging.filePath, 'error.log'),
-      level: 'error',
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-    // Write all logs to combined.log
-    new winston.transports.File({
-      filename: path.join(config.logging.filePath, 'combined.log'),
-      maxsize: 5242880, // 5MB
-      maxFiles: 5,
-    }),
-  ],
-  exceptionHandlers: [
-    new winston.transports.File({
-      filename: path.join(config.logging.filePath, 'exceptions.log'),
-    }),
-  ],
-  rejectionHandlers: [
-    new winston.transports.File({
-      filename: path.join(config.logging.filePath, 'rejections.log'),
-    }),
-  ],
+  transports:
+    config.env === 'test'
+      ? [
+          new winston.transports.Console({
+            silent: true,
+          }),
+        ]
+      : [
+          // Write all logs to console
+          new winston.transports.Console({
+            format: consoleFormat,
+          }),
+          // Write all logs with level 'error' and below to error.log
+          new winston.transports.File({
+            filename: path.join(config.logging.filePath, 'error.log'),
+            level: 'error',
+            maxsize: 5242880, // 5MB
+            maxFiles: 5,
+          }),
+          // Write all logs to combined.log
+          new winston.transports.File({
+            filename: path.join(config.logging.filePath, 'combined.log'),
+            maxsize: 5242880, // 5MB
+            maxFiles: 5,
+          }),
+        ],
+  exceptionHandlers:
+    config.env === 'test'
+      ? []
+      : [
+          new winston.transports.File({
+            filename: path.join(config.logging.filePath, 'exceptions.log'),
+          }),
+        ],
+  rejectionHandlers:
+    config.env === 'test'
+      ? []
+      : [
+          new winston.transports.File({
+            filename: path.join(config.logging.filePath, 'rejections.log'),
+          }),
+        ],
 });
 
 // Create a stream object for Morgan
