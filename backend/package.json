@@ -26,7 +26,7 @@
   "author": "Annotex Team",
   "license": "MIT",
   "dependencies": {
-    "@mrleebo/prisma-ast": "^0.13.1",
+    "@mrleebo/prisma-ast": "^0.15.0",
     "@prisma/adapter-pg": "^7.3.0",
     "@prisma/client": "^7.3.0",
     "bcrypt": "^5.1.1",
