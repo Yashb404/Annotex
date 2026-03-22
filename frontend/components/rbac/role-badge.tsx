@@ -35,9 +35,9 @@ export function RoleIndicator({ role }: RoleIndicatorProps) {
   if (!role) return null;
 
   const icons: Record<UserRole, string> = {
-    admin: "👑",
-    validator: "✓",
-    contributor: "▪",
+    admin: "[A]",
+    validator: "[V]",
+    contributor: "[C]",
   };
 
   return <span className="text-lg">{icons[role]}</span>;
