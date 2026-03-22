@@ -1,12 +1,20 @@
 import dotenv from 'dotenv';
-import { fileURLToPath } from 'url';
+import fs from 'fs';
 import path from 'path';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const envCandidates = [
+  path.resolve(process.cwd(), '.env'),
+  path.resolve(process.cwd(), 'backend/.env'),
+];
+
+const resolvedEnvPath = envCandidates.find((candidatePath) => fs.existsSync(candidatePath));
 
 // Load environment variables
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+if (resolvedEnvPath) {
+  dotenv.config({ path: resolvedEnvPath });
+} else {
+  dotenv.config();
+}
 
 /**
  * Application configuration
