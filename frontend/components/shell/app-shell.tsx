@@ -26,6 +26,7 @@ const navigationByRole: Record<string, NavItem[]> = {
   ],
   validator: [
     { href: "/dashboard", label: "Dashboard", caption: "Validator overview", roles: ["validator"] },
+    { href: "/dashboard/upload-dataset", label: "Upload Dataset", caption: "Create dataset and set budget", roles: ["validator"] },
     { href: "/dashboard/review", label: "Review Labels", caption: "Approve or reject labels", roles: ["validator"] },
     { href: "/dashboard/analytics", label: "Analytics", caption: "View quality metrics", roles: ["validator"] },
   ],
