@@ -121,6 +121,10 @@ export default function TaskLabelingPage() {
         <p className="text-red-600">{error}</p>
       ) : task ? (
         <article className="rounded-xl border p-5 space-y-4">
+          {(() => {
+            const isOpenForLabeling = task.status === "pending" || task.status === "in_progress";
+            return (
+              <>
           <div className="flex justify-between gap-4">
             <div>
               <h2 className="text-lg font-semibold">{task.title}</h2>
@@ -147,16 +151,16 @@ export default function TaskLabelingPage() {
               placeholder="Enter label value (e.g. positive, negative)"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              disabled={isSubmitting || task.status !== "active"}
+              disabled={isSubmitting || !isOpenForLabeling}
               required
             />
             <button
               className="btn-primary"
-              disabled={isSubmitting || !value.trim() || task.status !== "active"}
+              disabled={isSubmitting || !value.trim() || !isOpenForLabeling}
             >
-              {task.status !== "active" ? "Task not open" : isSubmitting ? "Submitting..." : "Submit Label"}
+              {!isOpenForLabeling ? "Task not open" : isSubmitting ? "Submitting..." : "Submit Label"}
             </button>
-            {task.status !== "active" && (
+            {!isOpenForLabeling && (
               <p className="text-xs text-muted">This task is not in an active labeling state.</p>
             )}
           </form>
@@ -177,6 +181,9 @@ export default function TaskLabelingPage() {
               <p>No labels yet.</p>
             )}
           </div>
+              </>
+            );
+          })()}
         </article>
       ) : (
         <p>Task not found.</p>

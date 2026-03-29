@@ -110,6 +110,36 @@ If you want to run services locally:
 3.  **Database**
     PostgreSQL must be running (see `.env` for connection details)
 
+## Deployment (Production)
+
+The repository now includes a production stack file at [docker-compose.prod.yml](docker-compose.prod.yml).
+
+1. Prepare production environment variables:
+
+```bash
+cp .env.production.example .env.production
+```
+
+2. Update `.env.production` with real secrets and public domains.
+
+3. Start the production stack:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+```
+
+4. Verify services:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml ps
+docker compose --env-file .env.production -f docker-compose.prod.yml logs -f backend
+```
+
+Notes:
+- Backend runs Prisma migrations at startup using `prisma migrate deploy`.
+- Backend refuses to start in production when required env vars are missing or JWT secrets are left on insecure defaults.
+- Use reverse proxy/TLS (Nginx, Caddy, or a cloud load balancer) for public HTTPS.
+
 ---
 
 * **ML-Assisted Pre-labeling:** Integration of models to suggest labels and speed up workflow.

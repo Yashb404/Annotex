@@ -222,7 +222,7 @@ export function LabelSubmitForm({
         </label>
         <textarea
           id="notes"
-          value={formData.notes}
+          value={formData.notes ?? ''}
           onChange={handleNotesChange}
           placeholder="Add any notes about your label submission..."
           disabled={isSubmitting}
@@ -237,7 +237,7 @@ export function LabelSubmitForm({
           <p className="text-sm text-red-600">{errors.notes}</p>
         )}
         <p className="text-xs text-gray-500">
-          {formData.notes.length} / 1000 characters
+          {(formData.notes ?? '').length} / 1000 characters
         </p>
       </div>
 

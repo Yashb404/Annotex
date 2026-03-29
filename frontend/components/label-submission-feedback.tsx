@@ -1,5 +1,6 @@
 'use client';
 
+import React from 'react';
 import { CheckCircle, AlertCircle, Info, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -250,5 +251,3 @@ export function SuccessCheckmark({ className = 'w-16 h-16' }: SuccessCheckmarkPr
   );
 }
 
-// Import React for useEffect
-import React from 'react';
