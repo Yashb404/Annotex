@@ -9,10 +9,9 @@ process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.JWT_EXPIRES_IN = '1h';
 process.env.JWT_REFRESH_EXPIRES_IN = '7d';
 process.env.LOG_LEVEL = 'error';
-process.env.BLOCKCHAIN_NETWORK = 'sepolia';
-process.env.INFURA_PROJECT_ID = 'test-project-id';
-process.env.WALLET_PRIVATE_KEY = '0x59c6995e998f97a5a0044966f0945382d7f5f7bde5945b5f40b2f16cf726f95d';
-process.env.CONTRACT_ADDRESS = '0x1111111111111111111111111111111111111111';
+process.env.BLOCKCHAIN_NETWORK = 'devnet';
+process.env.SOLANA_RPC_URL = 'https://api.devnet.solana.com';
+process.env.PROJECT_TREASURY_WALLET = '11111111111111111111111111111111';
 
 beforeEach(() => {
   jest.clearAllMocks();

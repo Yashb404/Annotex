@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
+import { PublicKey } from '@solana/web3.js';
 import { UserController } from '../controllers/user.controller';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validate } from '../middlewares/validation';
@@ -94,7 +95,16 @@ router.put(
     param('id').isUUID(),
     body('firstName').optional().trim().isLength({ max: 100 }),
     body('lastName').optional().trim().isLength({ max: 100 }),
-    body('walletAddress').optional().isEthereumAddress(),
+    body('walletAddress')
+      .optional()
+      .custom((value: string) => {
+        try {
+          new PublicKey(value);
+          return true;
+        } catch {
+          throw new Error('walletAddress must be a valid Solana public key');
+        }
+      }),
   ]),
   userController.updateUser
 );

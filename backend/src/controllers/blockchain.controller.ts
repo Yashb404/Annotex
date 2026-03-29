@@ -46,6 +46,48 @@ export class BlockchainController {
     res.status(200).json(response);
   });
 
+  createProjectFundingRequest = asyncHandler(async (req: Request, res: Response) => {
+    const { datasetId, amountSOL, label, message, memo } = req.body as {
+      datasetId: string;
+      amountSOL: number;
+      label?: string;
+      message?: string;
+      memo?: string;
+    };
+
+    const result = await this.blockchainService.createProjectFundingRequest({
+      adminUserId: req.userId!,
+      datasetId,
+      amountSOL,
+      label,
+      message,
+      memo,
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Project funding request created successfully',
+      data: result,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  confirmTransferRequest = asyncHandler(async (req: Request, res: Response) => {
+    const { transactionId } = req.body as { transactionId: string };
+    const result = await this.blockchainService.confirmTransferRequest(transactionId);
+
+    const response: ApiResponse = {
+      success: true,
+      message: result.status === 'confirmed' ? 'Payment confirmed' : 'Payment not confirmed yet',
+      data: result,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
   /**
    * Get transaction history
    */

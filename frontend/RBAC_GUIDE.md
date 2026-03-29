@@ -9,6 +9,7 @@ The RBAC system provides utilities and components to conditionally show/hide UI 
 ### Roles & Permissions
 
 #### Admin
+
 - Full platform access
 - Manage datasets and tasks
 - Review and approve labels
@@ -17,12 +18,14 @@ The RBAC system provides utilities and components to conditionally show/hide UI 
 - Manage contributor accounts
 
 #### Validator
+
 - Review submitted labels
 - Approve or reject quality work
 - View task-specific metrics
 - Monitor quality indicators
 
 #### Contributor
+
 - Browse available tasks
 - Submit labels for tasks
 - View personal performance metrics
@@ -208,6 +211,7 @@ import { RoleBadge, RoleIndicator } from "@/components/rbac/role-badge";
 **Badge Sizes:** `sm` | `md` | `lg`
 
 **Colors:**
+
 - Admin: Red badge
 - Validator: Purple badge
 - Contributor: Blue badge
@@ -376,16 +380,19 @@ console.log(user?.role); // Current user's role
 ## Best Practices
 
 1. **Always check role before showing sensitive actions**
+
    ```tsx
    {canManagePayouts(user?.role) && <PayoutPanel />}
    ```
 
 2. **Use specific permission checks for granular control**
+
    ```tsx
    {hasPermission(user?.role, "delete_task") && <DeleteButton />}
    ```
 
 3. **Combine with backend authorization**
+
    ```tsx
    // Frontend RBAC shows/hides UI
    // Backend validation ensures security
@@ -396,6 +403,7 @@ console.log(user?.role); // Current user's role
    ```
 
 4. **Provide fallback UI for restricted actions**
+
    ```tsx
    <AdminOnly role={user?.role} fallback={<UpgradePrompt />}>
      <AdminFeature />
@@ -403,6 +411,7 @@ console.log(user?.role); // Current user's role
    ```
 
 5. **Use role badges consistently throughout the UI**
+
    ```tsx
    <div className="flex items-center gap-2">
      <RoleIndicator role={user?.role} />

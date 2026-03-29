@@ -6,13 +6,13 @@ import React from 'react';
 export const LabelAnimations = {
   // Fade in animation
   fadeIn: 'animate-in fade-in duration-300',
-  
+
   // Slide up animation
   slideUp: 'animate-in slide-in-from-bottom-2 duration-300',
-  
+
   // Scale animation
   scale: 'animate-in zoom-in-95 duration-300',
-  
+
   // Confidence slider pulse
   confidencePulse: 'animate-pulse duration-1000',
 };
@@ -256,7 +256,7 @@ export function ConfidenceSlider({
         disabled={disabled}
         className="w-full h-2 rounded-lg appearance-none cursor-pointer transition-opacity duration-200 hover:opacity-90"
         style={{
-          background: `linear-gradient(to right, #ef4444 0%, #f97316 25%, #eab308 50%, #22c55e 75%, #16a34a 100%)`,
+          background: 'linear-gradient(to right, #ef4444 0%, #f97316 25%, #eab308 50%, #22c55e 75%, #16a34a 100%)',
         }}
       />
       <div className="flex justify-between text-xs text-gray-500">
