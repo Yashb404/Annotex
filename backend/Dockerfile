@@ -6,7 +6,6 @@ COPY package*.json ./
 COPY tsconfig.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
-COPY generated ./generated
 
 RUN npm ci
 
@@ -24,10 +23,10 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
-COPY generated ./generated
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/src/generated ./src/generated
 
 RUN mkdir -p logs uploads
 
