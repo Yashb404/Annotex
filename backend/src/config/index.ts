@@ -48,10 +48,10 @@ export const config = {
   },
 
   blockchain: {
-    network: process.env.BLOCKCHAIN_NETWORK || 'goerli',
-    infuraProjectId: process.env.INFURA_PROJECT_ID || '',
-    walletPrivateKey: process.env.WALLET_PRIVATE_KEY || '',
-    contractAddress: process.env.CONTRACT_ADDRESS || '',
+    network: process.env.BLOCKCHAIN_NETWORK || 'devnet',
+    solanaRpcUrl: process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com',
+    projectTreasuryWallet: process.env.PROJECT_TREASURY_WALLET || '',
+    payoutTokenMint: process.env.PAYOUT_TOKEN_MINT || '',
   },
 
   upload: {

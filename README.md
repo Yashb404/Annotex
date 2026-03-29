@@ -16,7 +16,7 @@ Annotex solves these challenges by allowing contributors to perform labeling tas
 * **Task Discovery:** Browse available tasks with detailed descriptions and transparent reward information.
 * **Real-time Analytics:** Track personal performance metrics, including accuracy rates and productivity trends.
 * **Immediate Feedback:** Receive instant updates on label acceptance status.
-* **Secure Payouts:** Connect crypto wallets (e.g., MetaMask) for secure, verifiable earnings.
+* **Secure Payouts:** Connect Solana wallets for secure, verifiable earnings.
 
 ### For Administrators
 * **Dataset Management:** Upload datasets in various formats (CSV, JSON, Images) and define labeling parameters.
@@ -35,7 +35,7 @@ The platform follows a modular three-tier architecture (Presentation, Applicatio
 | **Frontend** | Next.js 14+ | Server-side rendered React with App Router and Tailwind CSS. |
 | **Backend** | Express.js / Node.js | RESTful API with JWT authentication and Prisma ORM. |
 | **Database** | PostgreSQL | Relational storage ensuring ACID compliance and data integrity. |
-| **Blockchain** | Web3.js / Ethers.js | Wallet integration and transaction verification on testnets. |
+| **Blockchain** | Solana Pay / @solana/web3.js | Wallet integration and transaction verification on Solana devnet. |
 | **DevOps** | Docker | Containerized deployment via Docker Compose. |
 | **Auth** | JWT / Bcrypt | Secure session management and password hashing. |
 

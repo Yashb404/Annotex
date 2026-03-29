@@ -35,6 +35,22 @@ type UserPerformance = {
   };
 };
 
+type PendingPayoutSummary = {
+  totalPendingSOL: number;
+  totalPendingCount: number;
+};
+
+type PaymentRequest = {
+  transactionId: string;
+  paymentUrl: string;
+  qrCode: string;
+  reference: string;
+  recipient: string;
+  amountSOL: number;
+  payoutCount?: number;
+  network: string;
+};
+
 type ApiEnvelope<T> = {
   success: boolean;
   message: string;
@@ -56,6 +72,11 @@ export default function DashboardPage() {
   const [newTaskTitle, setNewTaskTitle] = useState<string>("");
   const [newTaskDescription, setNewTaskDescription] = useState<string>("");
   const [newTaskReward, setNewTaskReward] = useState<string>("");
+  const [fundingDatasetId, setFundingDatasetId] = useState<string>("");
+  const [fundingAmount, setFundingAmount] = useState<string>("0.1");
+  const [payoutUserId, setPayoutUserId] = useState<string>("");
+  const [latestPaymentRequest, setLatestPaymentRequest] = useState<PaymentRequest | null>(null);
+  const [pendingPayoutSummary, setPendingPayoutSummary] = useState<PendingPayoutSummary | null>(null);
 
   const canCallApi = Boolean(accessToken);
 
@@ -168,6 +189,49 @@ export default function DashboardPage() {
     }, "Transactions loaded.");
   };
 
+  const fetchPendingPayouts = async () => {
+    await withFeedback(async () => {
+      const data = await request<PendingPayoutSummary>("/payouts/pending");
+      setPendingPayoutSummary(data);
+    }, "Pending earnings loaded.");
+  };
+
+  const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!fundingDatasetId.trim() || !fundingAmount.trim()) {
+      setFeedback("Enter dataset id and funding amount.");
+      return;
+    }
+
+    await withFeedback(async () => {
+      const data = await request<PaymentRequest>("/blockchain/project-funding-request", {
+        method: "POST",
+        body: JSON.stringify({
+          datasetId: fundingDatasetId.trim(),
+          amountSOL: Number(fundingAmount),
+          label: "Annotex Project Funding",
+          message: "Fund dataset rewards on Solana devnet",
+        }),
+      });
+
+      setLatestPaymentRequest(data);
+    }, "Funding request generated. Scan QR in a Solana wallet on devnet.");
+  };
+
+  const confirmTransfer = async (transactionId: string) => {
+    await withFeedback(async () => {
+      const result = await request<{ status: string; signature?: string }>("/blockchain/confirm-transfer", {
+        method: "POST",
+        body: JSON.stringify({ transactionId }),
+      });
+
+      if (result.status === "confirmed") {
+        await fetchTransactions();
+      }
+    }, "Transfer confirmation check completed.");
+  };
+
   const createTask = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -209,14 +273,22 @@ export default function DashboardPage() {
     }, "Label rejected.");
   };
 
-  const triggerPayout = async (userId: string) => {
+  const triggerPayout = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!payoutUserId.trim()) {
+      setFeedback("Enter a contributor user id for payout.");
+      return;
+    }
+
     await withFeedback(async () => {
-      await request("/payouts/trigger", {
+      const data = await request<PaymentRequest>("/payouts/trigger", {
         method: "POST",
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ userId: payoutUserId.trim() }),
       });
-      setFeedback("Payout triggered successfully.");
-    }, "Payout triggered.");
+
+      setLatestPaymentRequest(data);
+    }, "Payout request generated. Use admin wallet on devnet to complete payment.");
   };
 
   return (
@@ -331,10 +403,68 @@ export default function DashboardPage() {
           {/* Payout Management */}
           <article className="card rounded-[1.75rem] p-6">
             <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Payout management</h2>
-            <p className="mt-2 text-sm text-muted">Process and review cryptocurrency payouts for contributors.</p>
+            <p className="mt-2 text-sm text-muted">Create Solana Pay requests on devnet for project funding and contributor payouts.</p>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <form className="space-y-3 rounded-xl border border-black/10 bg-white/60 p-4" onSubmit={createProjectFundingRequest}>
+                <h3 className="font-semibold">1. Fund project wallet</h3>
+                <input
+                  className="field"
+                  onChange={(event) => setFundingDatasetId(event.target.value)}
+                  placeholder="Dataset ID"
+                  value={fundingDatasetId}
+                />
+                <input
+                  className="field"
+                  min="0.000001"
+                  onChange={(event) => setFundingAmount(event.target.value)}
+                  placeholder="Amount in SOL"
+                  step="0.000001"
+                  type="number"
+                  value={fundingAmount}
+                />
+                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
+                  Generate funding QR
+                </button>
+              </form>
+
+              <form className="space-y-3 rounded-xl border border-black/10 bg-white/60 p-4" onSubmit={triggerPayout}>
+                <h3 className="font-semibold">2. Pay contributor earnings</h3>
+                <input
+                  className="field"
+                  onChange={(event) => setPayoutUserId(event.target.value)}
+                  placeholder="Contributor user ID"
+                  value={payoutUserId}
+                />
+                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
+                  Generate payout QR
+                </button>
+              </form>
+            </div>
+
+            {latestPaymentRequest ? (
+              <div className="mt-4 rounded-xl border border-black/10 bg-white/70 p-4 text-sm">
+                <p className="font-semibold">Latest request ({latestPaymentRequest.network})</p>
+                <p className="mt-1 text-muted">Recipient: {latestPaymentRequest.recipient}</p>
+                <p className="text-muted">Amount: {latestPaymentRequest.amountSOL} SOL</p>
+                <p className="text-muted">Reference: {latestPaymentRequest.reference}</p>
+                <a className="mt-2 block break-all text-xs underline" href={latestPaymentRequest.paymentUrl}>
+                  {latestPaymentRequest.paymentUrl}
+                </a>
+                <img alt="Solana payment QR" className="mt-3 h-44 w-44 rounded-lg border border-black/10" src={latestPaymentRequest.qrCode} />
+                <button
+                  className="btn-secondary mt-3"
+                  disabled={!canCallApi || isBusy}
+                  onClick={() => confirmTransfer(latestPaymentRequest.transactionId)}
+                  type="button"
+                >
+                  Confirm on-chain payment
+                </button>
+              </div>
+            ) : null}
+
             <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
-              <p>Payout processing: Configure blockchain credentials and wallet addresses.</p>
-              <p className="mt-2">Connected to backend payout service when ready.</p>
+              <p>Use a Solana wallet set to devnet and scan the QR to complete transfers.</p>
             </div>
           </article>
         </div>
@@ -424,12 +554,15 @@ export default function DashboardPage() {
       <ContributorOnly role={user?.role}>
         <div className="space-y-5">
           {/* Contributor Action Buttons */}
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-4">
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
               Refresh tasks
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
               Load performance
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchPendingPayouts} type="button">
+              Pending earnings
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
               Load transactions
@@ -509,7 +642,7 @@ export default function DashboardPage() {
                 <input
                   className="field"
                   onChange={(event) => setWalletAddress(event.target.value)}
-                  placeholder="0x..."
+                  placeholder="Solana wallet address (base58)"
                   value={walletAddress}
                 />
                 <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
@@ -552,6 +685,9 @@ export default function DashboardPage() {
               <div className="mt-4 rounded-2xl border border-black/10 bg-white/70 p-4">
                 <p className="text-2xl font-bold text-foreground">{performance?.statistics?.totalEarnings ?? "0"} SOL</p>
                 <p className="mt-1 text-sm text-muted">Total earnings available</p>
+                <p className="mt-2 text-xs text-muted">
+                  Pending payout: {pendingPayoutSummary?.totalPendingSOL ?? 0} SOL ({pendingPayoutSummary?.totalPendingCount ?? 0} records)
+                </p>
               </div>
 
               <h3 className="mt-6 font-semibold text-sm">Recent transactions</h3>

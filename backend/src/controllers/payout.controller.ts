@@ -1,13 +1,16 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler';
+import { BlockchainService } from '../services/blockchain.service';
 import { PayoutService } from '../services/payout.service';
 import { ApiResponse } from '../types';
 
 export class PayoutController {
   private payoutService: PayoutService;
+  private blockchainService: BlockchainService;
 
   constructor() {
     this.payoutService = new PayoutService();
+    this.blockchainService = new BlockchainService();
   }
 
   calculatePayouts = asyncHandler(async (req: Request, res: Response) => {
@@ -18,6 +21,39 @@ export class PayoutController {
       success: true,
       message: 'Payouts calculated successfully',
       data: result,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  getPendingPayouts = asyncHandler(async (req: Request, res: Response) => {
+    const contributorId = req.userId!;
+    const result = await this.payoutService.getContributorPendingPayouts(contributorId);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Pending payouts retrieved successfully',
+      data: result,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  triggerPayout = asyncHandler(async (req: Request, res: Response) => {
+    const { userId, datasetId } = req.body as { userId: string; datasetId?: string };
+
+    const payoutRequest = await this.blockchainService.createContributorPayoutRequest({
+      adminUserId: req.userId!,
+      contributorId: userId,
+      datasetId,
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Contributor payout request created successfully',
+      data: payoutRequest,
       timestamp: new Date().toISOString(),
     };
 

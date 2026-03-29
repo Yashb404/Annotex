@@ -49,7 +49,7 @@ export const prisma = new PrismaClient({
 
 // Optional: Log Prisma queries in development
 if (process.env.NODE_ENV === 'development') {
-  prisma.$on('query', (e) => {
+  prisma.$on('query', (e: { query: string; duration: number }) => {
     logger.debug(`[Prisma Query] ${e.query} | ${e.duration}ms`);
   });
 }

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
+import { PublicKey } from '@solana/web3.js';
 import { BlockchainController } from '../controllers/blockchain.controller';
 import { authenticate, authorize } from '../middlewares/auth';
 import { validate } from '../middlewares/validation';
@@ -34,8 +35,39 @@ const blockchainController = new BlockchainController();
 router.post(
   '/connect-wallet',
   authenticate,
-  validate([body('walletAddress').isEthereumAddress()]),
+  validate([
+    body('walletAddress').custom((value: string) => {
+      try {
+        new PublicKey(value);
+        return true;
+      } catch {
+        throw new Error('walletAddress must be a valid Solana public key');
+      }
+    }),
+  ]),
   blockchainController.connectWallet
+);
+
+router.post(
+  '/project-funding-request',
+  authenticate,
+  authorize(UserRole.ADMIN),
+  validate([
+    body('datasetId').isUUID(),
+    body('amountSOL').isFloat({ min: 0.000001 }),
+    body('label').optional().isString(),
+    body('message').optional().isString(),
+    body('memo').optional().isString(),
+  ]),
+  blockchainController.createProjectFundingRequest
+);
+
+router.post(
+  '/confirm-transfer',
+  authenticate,
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
+  validate([body('transactionId').isUUID()]),
+  blockchainController.confirmTransferRequest
 );
 
 /**

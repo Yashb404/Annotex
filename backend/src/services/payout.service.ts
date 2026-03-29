@@ -3,6 +3,33 @@ import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/errorHandler';
 
 export class PayoutService {
+  private async refreshContributorEarnings(contributorIds: string[]) {
+    if (contributorIds.length === 0) {
+      return;
+    }
+
+    for (const contributorId of contributorIds) {
+      const aggregate = await prisma.payout.aggregate({
+        where: {
+          contributorId,
+          status: {
+            in: ['pending', 'processing', 'completed'],
+          },
+        },
+        _sum: {
+          amountSOL: true,
+        },
+      });
+
+      await prisma.user.update({
+        where: { id: contributorId },
+        data: {
+          totalEarnings: aggregate._sum.amountSOL ?? 0,
+        },
+      });
+    }
+  }
+
   /**
    * Calculate payouts for accepted labels by distributing each record reward
    * across accepted labels for that record.
@@ -85,12 +112,41 @@ export class PayoutService {
       }
     });
 
+    const contributorIds = Array.from(new Set(payoutResults.map((payout) => payout.contributorId)));
+    await this.refreshContributorEarnings(contributorIds);
+
     logger.info(`Calculated payouts: ${payoutResults.length} records`);
 
     return {
       payouts: payoutResults,
       totalPayouts: payoutResults.length,
       totalAmountSOL: payoutResults.reduce((sum, payout) => sum + payout.amountSOL, 0),
+    };
+  }
+
+  async getContributorPendingPayouts(contributorId: string) {
+    const payouts = await prisma.payout.findMany({
+      where: {
+        contributorId,
+        status: {
+          in: ['pending', 'processing'],
+        },
+      },
+      include: {
+        dataset: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    return {
+      payouts,
+      totalPendingSOL: payouts.reduce((sum: number, payout) => sum + payout.amountSOL, 0),
+      totalPendingCount: payouts.length,
     };
   }
 }

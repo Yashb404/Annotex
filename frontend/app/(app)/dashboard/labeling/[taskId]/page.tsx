@@ -138,7 +138,7 @@ export default function TaskLabelingPage() {
           </div>
           {task.submittedLabels >= task.requiredLabels && task.status !== "completed" && (
             <p className="text-xs text-amber-700">Task has sufficient labels and may be awaiting validator review.</p>
-          )
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-3">
             <label className="block text-sm font-medium">Your label</label>

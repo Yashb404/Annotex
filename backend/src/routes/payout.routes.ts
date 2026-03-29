@@ -16,4 +16,22 @@ router.post(
   payoutController.calculatePayouts
 );
 
+router.post(
+  '/trigger',
+  authenticate,
+  authorize(UserRole.ADMIN),
+  validate([
+    body('userId').isUUID(),
+    body('datasetId').optional().isUUID(),
+  ]),
+  payoutController.triggerPayout
+);
+
+router.get(
+  '/pending',
+  authenticate,
+  authorize(UserRole.CONTRIBUTOR),
+  payoutController.getPendingPayouts
+);
+
 export default router;
