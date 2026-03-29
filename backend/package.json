@@ -15,7 +15,8 @@
     "format": "prettier --write \"src/**/*.ts\"",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:deploy": "prisma migrate deploy"
+    "prisma:deploy": "prisma migrate deploy",
+    "prisma:crud-demo": "tsx src/main.ts"
   },
   "keywords": [
     "data-labeling",
@@ -27,7 +28,7 @@
   "license": "MIT",
   "dependencies": {
     "@mrleebo/prisma-ast": "^0.15.0",
-    "@prisma/adapter-pg": "^7.3.0",
+    "@prisma/adapter-neon": "^7.6.0",
     "@prisma/client": "^7.3.0",
     "@solana/pay": "^0.2.6",
     "@solana/web3.js": "^1.98.4",
@@ -40,6 +41,7 @@
     "compression": "^1.7.4",
     "cors": "^2.8.5",
     "csv-parse": "^5.5.3",
+    "dotenv": "^17.3.1",
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
     "express-validator": "^7.0.1",
@@ -50,7 +52,6 @@
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
     "pg": "^8.18.0",
-    "prisma": "^7.3.0",
     "qrcode": "^1.5.4",
     "reflect-metadata": "^0.1.13",
     "swagger-jsdoc": "^6.2.8",
@@ -74,11 +75,11 @@
     "@types/swagger-ui-express": "^4.1.6",
     "@typescript-eslint/eslint-plugin": "^6.15.0",
     "@typescript-eslint/parser": "^6.15.0",
-    "dotenv": "^17.2.4",
     "eslint": "^8.56.0",
     "jest": "^29.7.0",
     "nodemon": "^3.0.2",
     "prettier": "^3.1.1",
+    "prisma": "^7.6.0",
     "supertest": "^6.3.3",
     "ts-jest": "^29.1.1",
     "ts-node": "^10.9.2",

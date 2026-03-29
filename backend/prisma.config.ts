@@ -8,9 +8,8 @@ export default defineConfig({
     path: 'prisma/migrations',
   },
   datasource: {
-    // Database URL from environment variable
-    // Format: postgresql://USER:PASSWORD@HOST:PORT/DATABASE?schema=public
-    url: env('DATABASE_URL'),
+    // Use direct Neon connection for CLI operations like migrate/db push.
+    url: env('DIRECT_URL'),
   },
 });
 
