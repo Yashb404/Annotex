@@ -7,7 +7,7 @@ COPY tsconfig.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
 
-RUN npm ci
+RUN npm install
 
 COPY src ./src
 
@@ -23,7 +23,7 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev
+RUN npm install --omit=dev
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/generated ./src/generated
