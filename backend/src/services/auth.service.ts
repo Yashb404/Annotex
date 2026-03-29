@@ -1,11 +1,11 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import type { SignOptions } from 'jsonwebtoken';
-import { config } from '../config';
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
-import { JwtPayload, UserRole } from '../types';
+import { config } from '../config/index.js';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { JwtPayload, UserRole } from '../types/index.js';
 
 export class AuthService {
   /**

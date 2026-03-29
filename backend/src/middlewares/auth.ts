@@ -1,9 +1,9 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { config } from '../config';
-import { prisma } from '../config/prisma';
-import { JwtPayload, UserRole } from '../types';
-import { AppError } from './errorHandler';
+import { config } from '../config/index.js';
+import { prisma } from '../config/prisma.js';
+import { JwtPayload, UserRole } from '../types/index.js';
+import { AppError } from './errorHandler.js';
 
 /**
  * Verify JWT token and attach user to request

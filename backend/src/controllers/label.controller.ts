@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { LabelService } from '../services/label.service';
-import { ApiResponse } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { LabelService } from '../services/label.service.js';
+import { ApiResponse } from '../types/index.js';
 
 export class LabelController {
   private labelService: LabelService;

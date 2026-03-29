@@ -4,13 +4,13 @@ import express, { Application, Request, Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
-import { config } from './config';
-import { morganStream } from './config/logger';
-import { swaggerSpec } from './config/swagger';
-import { errorHandler } from './middlewares/errorHandler';
-import { notFoundHandler } from './middlewares/notFoundHandler';
-import { rateLimiter } from './middlewares/rateLimiter';
-import routes from './routes';
+import { config } from './config/index.js';
+import { morganStream } from './config/logger.js';
+import { swaggerSpec } from './config/swagger.js';
+import { errorHandler } from './middlewares/errorHandler.js';
+import { notFoundHandler } from './middlewares/notFoundHandler.js';
+import { rateLimiter } from './middlewares/rateLimiter.js';
+import routes from './routes/index.js';
 
 /**
  * Initialize Express application with all middleware and routes

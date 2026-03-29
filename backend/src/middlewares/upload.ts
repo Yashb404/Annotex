@@ -1,8 +1,8 @@
 import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
-import { config } from '../config';
-import { AppError } from './errorHandler';
+import { config } from '../config/index.js';
+import { AppError } from './errorHandler.js';
 
 // Ensure upload directory exists
 const uploadDir = path.resolve(config.upload.uploadPath);

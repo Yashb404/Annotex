@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { AppError, asyncHandler } from '../middlewares/errorHandler';
-import { DatasetService } from '../services/dataset.service';
-import { ApiResponse } from '../types';
+import { AppError, asyncHandler } from '../middlewares/errorHandler.js';
+import { DatasetService } from '../services/dataset.service.js';
+import { ApiResponse } from '../types/index.js';
 
 function parseMaybeJson(input: unknown, fieldName: string): unknown {
   if (input === undefined || input === null || input === '') {

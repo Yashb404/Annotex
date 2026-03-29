@@ -1,7 +1,7 @@
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
-import { TaskStatus } from '../types';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { TaskStatus } from '../types/index.js';
 
 export class TaskService {
   /**

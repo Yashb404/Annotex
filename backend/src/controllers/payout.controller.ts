@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { BlockchainService } from '../services/blockchain.service';
-import { PayoutService } from '../services/payout.service';
-import { ApiResponse } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { BlockchainService } from '../services/blockchain.service.js';
+import { PayoutService } from '../services/payout.service.js';
+import { ApiResponse } from '../types/index.js';
 
 export class PayoutController {
   private payoutService: PayoutService;

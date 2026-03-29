@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { Task } from './Task';
-import { User } from './User';
+import { Task } from './Task.js';
+import { User } from './User.js';
 
 /**
  * Label Entity

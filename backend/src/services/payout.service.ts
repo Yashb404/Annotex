@@ -1,6 +1,6 @@
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
 
 export class PayoutService {
   private async refreshContributorEarnings(contributorIds: string[]) {

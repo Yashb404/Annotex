@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
-import { DatasetFormat } from '../types';
-import { Task } from './Task';
-import { User } from './User';
+import { DatasetFormat } from '../types/index.js';
+import { Task } from './Task.js';
+import { User } from './User.js';
 
 /**
  * Dataset Entity

@@ -1,8 +1,8 @@
 import { Column, CreateDateColumn, Entity, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
-import { UserRole } from '../types';
-import { Label } from './Label';
-import { Task } from './Task';
-import { Transaction } from './Transaction';
+import { UserRole } from '../types/index.js';
+import { Label } from './Label.js';
+import { Task } from './Task.js';
+import { Transaction } from './Transaction.js';
 
 /**
  * User Entity

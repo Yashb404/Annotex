@@ -1,7 +1,7 @@
 import { Router } from 'express';
-import { AnalyticsController } from '../controllers/analytics.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { UserRole } from '../types';
+import { AnalyticsController } from '../controllers/analytics.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const analyticsController = new AnalyticsController();

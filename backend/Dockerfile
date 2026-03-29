@@ -34,7 +34,7 @@ COPY prisma ./prisma
 RUN npm install --omit=dev
 
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/src/generated ./src/generated
+COPY --from=builder /app/generated ./generated
 
 RUN mkdir -p logs uploads
 
@@ -50,4 +50,4 @@ EXPOSE 5000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
   CMD node -e "require('http').get('http://localhost:5000/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
 
-CMD ["node", "--experimental-specifier-resolution=node", "dist/src/server.js"]
+CMD ["node", "dist/server.js"]

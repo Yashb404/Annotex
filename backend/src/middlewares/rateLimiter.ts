@@ -1,5 +1,5 @@
 import rateLimit from 'express-rate-limit';
-import { config } from '../config';
+import { config } from '../config/index.js';
 
 /**
  * Rate limiting middleware to prevent abuse

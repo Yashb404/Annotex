@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
-import { logger } from '../config/logger';
-import { ApiResponse } from '../types';
+import { logger } from '../config/logger.js';
+import { ApiResponse } from '../types/index.js';
 
 /**
  * Custom Error class with status code

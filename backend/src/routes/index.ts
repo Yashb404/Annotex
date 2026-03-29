@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import analyticsRoutes from './analytics.routes';
-import authRoutes from './auth.routes';
-import blockchainRoutes from './blockchain.routes';
-import datasetRoutes from './dataset.routes';
-import labelRoutes from './label.routes';
-import payoutRoutes from './payout.routes';
-import taskRoutes from './task.routes';
-import userRoutes from './user.routes';
+import analyticsRoutes from './analytics.routes.js';
+import authRoutes from './auth.routes.js';
+import blockchainRoutes from './blockchain.routes.js';
+import datasetRoutes from './dataset.routes.js';
+import labelRoutes from './label.routes.js';
+import payoutRoutes from './payout.routes.js';
+import taskRoutes from './task.routes.js';
+import userRoutes from './user.routes.js';
 
 const router = Router();
 

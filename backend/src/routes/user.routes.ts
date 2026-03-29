@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
 import { PublicKey } from '@solana/web3.js';
-import { UserController } from '../controllers/user.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { UserController } from '../controllers/user.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const userController = new UserController();

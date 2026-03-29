@@ -1,5 +1,5 @@
-import { prisma } from '../config/prisma';
-import { TaskStatus } from '../types';
+import { prisma } from '../config/prisma.js';
+import { TaskStatus } from '../types/index.js';
 
 export class AnalyticsService {
   /**

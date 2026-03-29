@@ -1,4 +1,4 @@
-import { AppError } from '../middlewares/errorHandler';
+import { AppError } from '../middlewares/errorHandler.js';
 
 /**
  * Pagination utility

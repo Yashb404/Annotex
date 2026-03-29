@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { UserService } from '../services/user.service';
-import { ApiResponse } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { UserService } from '../services/user.service.js';
+import { ApiResponse } from '../types/index.js';
 
 export class UserController {
   private userService: UserService;

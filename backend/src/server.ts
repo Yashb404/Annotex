@@ -1,8 +1,8 @@
 import express, { Application } from 'express';
 import 'reflect-metadata';
-import { initializeApp } from './app';
-import { prisma, disconnectPrisma } from './config/prisma';
-import { logger } from './config/logger';
+import { initializeApp } from './app.js';
+import { prisma, disconnectPrisma } from './config/prisma.js';
+import { logger } from './config/logger.js';
 
 const PORT = process.env.PORT || 5000;
 const allowDegradedStartup = process.env.ALLOW_DEGRADED_STARTUP === 'true';

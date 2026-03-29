@@ -1,8 +1,8 @@
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
-import { TaskStatus } from '../types';
-import { ValidationService } from './validation.service';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { TaskStatus } from '../types/index.js';
+import { ValidationService } from './validation.service.js';
 
 export class LabelService {
   private validationService = new ValidationService();

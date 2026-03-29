@@ -1,8 +1,8 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
-import { TaskStatus } from '../types';
-import { Dataset } from './Dataset';
-import { Label } from './Label';
-import { User } from './User';
+import { TaskStatus } from '../types/index.js';
+import { Dataset } from './Dataset.js';
+import { Label } from './Label.js';
+import { User } from './User.js';
 
 /**
  * Task Entity

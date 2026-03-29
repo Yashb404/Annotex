@@ -2,10 +2,10 @@ import { afterAll, beforeEach, describe, expect, it } from '@jest/globals';
 import bcrypt from 'bcrypt';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 
-import { config } from '../../config';
-import { disconnectPrisma, prisma } from '../../config/prisma';
-import { UserRole } from '../../types';
-import { AuthService } from '../auth.service';
+import { config } from '../../config/index.js';
+import { disconnectPrisma, prisma } from '../../config/prisma.js';
+import { UserRole } from '../../types/index.js';
+import { AuthService } from '../auth.service.js';
 
 function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@annotex.dev`;

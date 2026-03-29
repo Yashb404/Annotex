@@ -2,11 +2,11 @@ import { encodeURL, findReference, validateTransfer } from '@solana/pay';
 import BigNumber from 'bignumber.js';
 import QRCode from 'qrcode';
 import { Connection, Keypair, PublicKey } from '@solana/web3.js';
-import { config } from '../config';
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
-import { TransactionStatus } from '../types';
+import { config } from '../config/index.js';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { TransactionStatus } from '../types/index.js';
 
 export class BlockchainService {
   private connection: Connection;

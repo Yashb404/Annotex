@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { ValidationChain, validationResult } from 'express-validator';
-import { AppError } from './errorHandler';
+import { AppError } from './errorHandler.js';
 
 /**
  * Middleware to handle validation errors

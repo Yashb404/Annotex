@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
-import { TaskController } from '../controllers/task.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { TaskController } from '../controllers/task.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const taskController = new TaskController();

@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
-import { DatasetController } from '../controllers/dataset.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { upload } from '../middlewares/upload';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { DatasetController } from '../controllers/dataset.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { upload } from '../middlewares/upload.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const datasetController = new DatasetController();

@@ -1,6 +1,6 @@
-import { AppError } from '../middlewares/errorHandler';
-import { prisma } from '../config/prisma';
-import { UserRole } from '../types';
+import { AppError } from '../middlewares/errorHandler.js';
+import { prisma } from '../config/prisma.js';
+import { UserRole } from '../types/index.js';
 
 export class UserService {
   /**

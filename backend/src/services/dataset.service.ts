@@ -1,10 +1,10 @@
 import { parse } from 'csv-parse/sync';
 import fs from 'fs';
 import path from 'path';
-import { logger } from '../config/logger';
-import { prisma } from '../config/prisma';
-import { AppError } from '../middlewares/errorHandler';
-import { DatasetFormat } from '../types';
+import { logger } from '../config/logger.js';
+import { prisma } from '../config/prisma.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { DatasetFormat } from '../types/index.js';
 
 export class DatasetService {
   private parseInputFile(filePath: string, format: DatasetFormat): Array<Record<string, unknown>> {

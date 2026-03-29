@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { AuthService } from '../services/auth.service';
-import { ApiResponse } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { AuthService } from '../services/auth.service.js';
+import { ApiResponse } from '../types/index.js';
 
 export class AuthController {
   private authService: AuthService;

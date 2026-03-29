@@ -4,9 +4,9 @@ import type { Application } from 'express';
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import request from 'supertest';
 
-import { config } from '../config';
-import { disconnectPrisma, prisma } from '../config/prisma';
-import { UserRole } from '../types';
+import { config } from '../config/index.js';
+import { disconnectPrisma, prisma } from '../config/prisma.js';
+import { UserRole } from '../types/index.js';
 
 function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@annotex.dev`;
@@ -16,7 +16,7 @@ describe('Auth routes', () => {
   let app: Application;
 
   beforeAll(async () => {
-    const { createTestApp } = await import('./helpers/createTestApp');
+    const { createTestApp } = await import('./helpers/createTestApp.js');
     app = await createTestApp();
   });
 

@@ -1,4 +1,4 @@
-import { prisma } from './db';
+import { prisma } from './db.js';
 
 async function main(): Promise<void> {
   console.log('Performing CRUD operations...');

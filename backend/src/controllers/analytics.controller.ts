@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { AnalyticsService } from '../services/analytics.service';
-import { ApiResponse } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { AnalyticsService } from '../services/analytics.service.js';
+import { ApiResponse } from '../types/index.js';
 
 export class AnalyticsController {
   private analyticsService: AnalyticsService;

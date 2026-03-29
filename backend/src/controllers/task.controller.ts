@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
-import { asyncHandler } from '../middlewares/errorHandler';
-import { TaskService } from '../services/task.service';
-import { ApiResponse, TaskStatus } from '../types';
+import { asyncHandler } from '../middlewares/errorHandler.js';
+import { TaskService } from '../services/task.service.js';
+import { ApiResponse, TaskStatus } from '../types/index.js';
 
 export class TaskController {
   private taskService: TaskService;

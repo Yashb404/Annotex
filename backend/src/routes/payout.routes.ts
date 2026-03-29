@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { PayoutController } from '../controllers/payout.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { PayoutController } from '../controllers/payout.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const payoutController = new PayoutController();

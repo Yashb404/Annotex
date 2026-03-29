@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
-import { TransactionStatus } from '../types';
-import { User } from './User';
+import { TransactionStatus } from '../types/index.js';
+import { User } from './User.js';
 
 /**
  * Transaction Entity

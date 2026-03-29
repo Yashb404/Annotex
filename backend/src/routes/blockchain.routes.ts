@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
 import { PublicKey } from '@solana/web3.js';
-import { BlockchainController } from '../controllers/blockchain.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { BlockchainController } from '../controllers/blockchain.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const blockchainController = new BlockchainController();

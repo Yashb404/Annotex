@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { body, param } from 'express-validator';
-import { LabelController } from '../controllers/label.controller';
-import { authenticate, authorize } from '../middlewares/auth';
-import { validate } from '../middlewares/validation';
-import { UserRole } from '../types';
+import { LabelController } from '../controllers/label.controller.js';
+import { authenticate, authorize } from '../middlewares/auth.js';
+import { validate } from '../middlewares/validation.js';
+import { UserRole } from '../types/index.js';
 
 const router = Router();
 const labelController = new LabelController();
