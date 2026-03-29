@@ -1,6 +1,8 @@
 import { prisma } from '../db';
 import { logger } from './logger';
 
+export { prisma };
+
 // Optional: Log Prisma queries in development
 if (process.env.NODE_ENV === 'development') {
   prisma.$on('query', (e: { query: string; duration: number }) => {
