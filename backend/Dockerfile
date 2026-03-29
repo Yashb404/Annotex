@@ -2,6 +2,11 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+# Prisma config resolution requires DIRECT_URL even for `prisma generate`.
+# Render build phase does not always inject runtime env vars, so keep a safe fallback.
+ARG DIRECT_URL="postgresql://placeholder:placeholder@localhost:5432/postgres?schema=public"
+ENV DIRECT_URL=${DIRECT_URL}
+
 COPY package*.json ./
 COPY tsconfig.json ./
 COPY prisma.config.ts ./
@@ -19,6 +24,9 @@ RUN npm run build
 FROM node:20-alpine
 
 WORKDIR /app
+
+ARG DIRECT_URL="postgresql://placeholder:placeholder@localhost:5432/postgres?schema=public"
+ENV DIRECT_URL=${DIRECT_URL}
 
 COPY package*.json ./
 COPY prisma.config.ts ./
