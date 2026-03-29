@@ -59,7 +59,7 @@ export default function TaskDetailsPage() {
     ? (task.submittedLabels / task.requiredLabels) * 100
     : 0;
 
-  const canSubmitLabel = isContributor || isValidator;
+  const canSubmitLabel = isContributor() || isValidator();
 
   return (
     <div className="space-y-8">

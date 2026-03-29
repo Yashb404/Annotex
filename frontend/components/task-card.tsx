@@ -22,7 +22,7 @@ interface TaskCardProps {
  * TaskCard - Individual task display card with role-based actions
  */
 export function TaskCard({ task, onAssign, onSubmit }: TaskCardProps) {
-  const { isAdmin, isValidator, isContributor } = usePermissions();
+  const { isValidator, isContributor } = usePermissions();
   const [isLoading, setIsLoading] = useState(false);
 
   // Calculate label submission progress percentage
@@ -35,7 +35,7 @@ export function TaskCard({ task, onAssign, onSubmit }: TaskCardProps) {
   const statusLabel = DASHBOARD_TASK_CONFIG.STATUS_LABELS[task.status];
 
   // Determine if task can be assigned
-  const canAssign = (isContributor || isValidator) && task.status === 'pending' && !task.assignedToId;
+  const canAssign = (isContributor() || isValidator()) && task.status === 'pending' && !task.assignedToId;
 
   // Handle assign action
   const handleAssign = async () => {

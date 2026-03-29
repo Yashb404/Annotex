@@ -16,6 +16,57 @@ if (resolvedEnvPath) {
   dotenv.config();
 }
 
+function parseCorsOrigins(value?: string): string[] | string {
+  if (!value) {
+    return 'http://localhost:3000';
+  }
+
+  const origins = value
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+
+  if (origins.length <= 1) {
+    return origins[0] || 'http://localhost:3000';
+  }
+
+  return origins;
+}
+
+function ensureProductionConfig(): void {
+  if ((process.env.NODE_ENV || 'development') !== 'production') {
+    return;
+  }
+
+  const requiredEnv: string[] = [
+    'DATABASE_URL',
+    'JWT_SECRET',
+    'JWT_REFRESH_SECRET',
+    'CORS_ORIGIN',
+    'PROJECT_TREASURY_WALLET',
+  ];
+
+  const missing = requiredEnv.filter((key) => !process.env[key] || process.env[key]?.trim() === '');
+  if (missing.length > 0) {
+    throw new Error(`Missing required environment variables in production: ${missing.join(', ')}`);
+  }
+
+  const insecureDefaults = [
+    ['JWT_SECRET', 'your-secret-key-min-32-characters-long'],
+    ['JWT_REFRESH_SECRET', 'your-refresh-secret-key'],
+  ] as const;
+
+  const insecureKeys = insecureDefaults
+    .filter(([key, value]) => process.env[key] === value)
+    .map(([key]) => key);
+
+  if (insecureKeys.length > 0) {
+    throw new Error(`Refusing to start in production with insecure default values: ${insecureKeys.join(', ')}`);
+  }
+}
+
+ensureProductionConfig();
+
 /**
  * Application configuration
  */
@@ -65,7 +116,7 @@ export const config = {
   },
 
   cors: {
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    origin: parseCorsOrigins(process.env.CORS_ORIGIN),
   },
 
   logging: {

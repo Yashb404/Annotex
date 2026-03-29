@@ -15,6 +15,15 @@ export default function LabelHistoryPage() {
   const router = useRouter();
   const { labels, loading, error, refetch } = useLabelHistory();
 
+  const historyItems = labels.map((label) => ({
+    id: label.id,
+    taskId: label.taskId,
+    taskTitle: `Task ${label.taskId.slice(0, 8)}`,
+    value: label.value,
+    confidence: label.confidence,
+    createdAt: label.createdAt,
+  }));
+
   const handleTaskClick = (taskId: string) => {
     router.push(`/dashboard/tasks/${taskId}`);
   };
@@ -50,7 +59,7 @@ export default function LabelHistoryPage() {
       {/* Content */}
       {!error && (
         <LabelHistory
-          labels={labels}
+          labels={historyItems}
           loading={loading}
           onTaskClick={handleTaskClick}
         />

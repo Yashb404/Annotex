@@ -4,13 +4,6 @@ import { Task } from '@/hooks/use-tasks';
 import { DASHBOARD_TASK_CONFIG } from '@/lib/constants';
 import { TaskCard } from '@/components/task-card';
 import { TaskListSkeleton, EmptyState, ErrorState } from '@/components/dashboard-states';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { LayoutGrid, List } from 'lucide-react';
 import { useState, ReactNode } from 'react';
@@ -89,32 +82,30 @@ export function TaskList({
           {/* Filters and Sort */}
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
             {/* Status Filter */}
-            <Select value={selectedStatus || 'all'} onValueChange={handleStatusChange}>
-              <SelectTrigger className="w-full sm:w-[200px]">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                {Object.entries(DASHBOARD_TASK_CONFIG.STATUS_LABELS).map(([key, label]) => (
-                  <SelectItem key={key} value={key}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <select
+              className="w-full sm:w-[200px] rounded-md border border-gray-300 px-3 py-2 text-sm"
+              value={selectedStatus || 'all'}
+              onChange={(event) => handleStatusChange(event.target.value)}
+            >
+              <option value="all">All Statuses</option>
+              {Object.entries(DASHBOARD_TASK_CONFIG.STATUS_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
 
             {/* Sort By */}
-            <Select value={sortBy} onValueChange={handleSortChange}>
-              <SelectTrigger className="w-full sm:w-[200px]">
-                <SelectValue placeholder="Sort by" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="createdAt">Newest</SelectItem>
-                <SelectItem value="updatedAt">Recently Updated</SelectItem>
-                <SelectItem value="reward">Highest Reward</SelectItem>
-                <SelectItem value="requiredLabels">Most Labels Needed</SelectItem>
-              </SelectContent>
-            </Select>
+            <select
+              className="w-full sm:w-[200px] rounded-md border border-gray-300 px-3 py-2 text-sm"
+              value={sortBy}
+              onChange={(event) => handleSortChange(event.target.value)}
+            >
+              <option value="createdAt">Newest</option>
+              <option value="updatedAt">Recently Updated</option>
+              <option value="reward">Highest Reward</option>
+              <option value="requiredLabels">Most Labels Needed</option>
+            </select>
           </div>
 
           {/* View Mode Toggle */}
