@@ -2,6 +2,7 @@ import { getSession } from 'next-auth/react';
 
 export class ApiClient {
   private baseUrl: string;
+  private inflightGetRequests = new Map<string, Promise<unknown>>();
 
   constructor(baseUrl: string = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:5000/api/v1') {
     this.baseUrl = baseUrl;
@@ -28,8 +29,14 @@ export class ApiClient {
   ): Promise<T> {
     const headers = await this.getAuthHeaders();
     const url = `${this.baseUrl}${endpoint}`;
+    const method = (options.method || 'GET').toUpperCase();
 
-    try {
+    // Prevent duplicate concurrent GET requests for the same resource.
+    if (method === 'GET' && this.inflightGetRequests.has(url)) {
+      return this.inflightGetRequests.get(url) as Promise<T>;
+    }
+
+    const execute = async () => {
       const response = await fetch(url, {
         ...options,
         headers: {
@@ -49,10 +56,29 @@ export class ApiClient {
       }
 
       // Parse and return JSON
-      const data = await response.json();
-      return data;
+      return await response.json();
+    };
+
+    const requestPromise = execute()
+      .catch((error) => {
+        if (error instanceof ApiError) {
+          throw error;
+        }
+        throw new ApiError('Network error', 0, error);
+      })
+      .finally(() => {
+        if (method === 'GET') {
+          this.inflightGetRequests.delete(url);
+        }
+      });
+
+    if (method === 'GET') {
+      this.inflightGetRequests.set(url, requestPromise as Promise<unknown>);
+    }
+
+    try {
+      return await requestPromise;
     } catch (error) {
-      // Re-throw API errors, wrap others
       if (error instanceof ApiError) {
         throw error;
       }
