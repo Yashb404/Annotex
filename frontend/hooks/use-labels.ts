@@ -10,11 +10,17 @@ export interface Label {
   contributorId: string;
   taskId: string;
   createdAt: string;
+  task?: {
+    id: string;
+    title: string;
+  };
 }
 
 export interface SubmitLabelRequest {
   value: string;
   confidence: number;
+  recordId?: string;
+  timeSpentSeconds?: number;
 }
 
 export interface SubmitLabelResponse {
@@ -42,8 +48,11 @@ export function useSubmitLabel() {
         setFeedback(null);
 
         const response = await apiClient.post<SubmitLabelResponse>(
-          `/tasks/${taskId}/labels`,
-          labelData
+          '/labels',
+          {
+            taskId,
+            ...labelData,
+          }
         );
 
         if (response.data) {
@@ -107,7 +116,7 @@ export function useTaskLabels(taskId: string) {
       const response = await apiClient.get<{
         success: boolean;
         data: Label[];
-      }>(`/tasks/${taskId}/labels`);
+      }>(`/labels/task/${taskId}`);
 
       setLabels(response.data || []);
     } catch (err) {

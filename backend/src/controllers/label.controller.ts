@@ -66,6 +66,22 @@ export class LabelController {
   });
 
   /**
+   * Get current contributor label history
+   */
+  getLabelHistory = asyncHandler(async (req: Request, res: Response) => {
+    const labels = await this.labelService.getContributorLabels(req.userId!);
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Label history retrieved successfully',
+      data: labels,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  /**
    * Manually approve label
    */
   approveLabel = asyncHandler(async (req: Request, res: Response) => {

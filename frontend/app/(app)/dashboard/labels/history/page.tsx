@@ -18,7 +18,7 @@ export default function LabelHistoryPage() {
   const historyItems = labels.map((label) => ({
     id: label.id,
     taskId: label.taskId,
-    taskTitle: `Task ${label.taskId.slice(0, 8)}`,
+    taskTitle: label.task?.title ?? `Task ${label.taskId.slice(0, 8)}`,
     value: label.value,
     confidence: label.confidence,
     createdAt: label.createdAt,

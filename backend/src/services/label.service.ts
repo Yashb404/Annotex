@@ -140,6 +140,26 @@ export class LabelService {
     return labels;
   }
 
+  /**
+   * Get labels submitted by a contributor
+   */
+  async getContributorLabels(contributorId: string) {
+    const labels = await prisma.label.findMany({
+      where: { contributorId },
+      include: {
+        task: {
+          select: {
+            id: true,
+            title: true,
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return labels;
+  }
+
   async approveLabel(labelId: string) {
     return this.updateLabelStatus(labelId, true);
   }

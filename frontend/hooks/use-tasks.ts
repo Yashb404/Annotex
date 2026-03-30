@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { apiClient, ApiError } from '@/lib/api-client';
 
 export interface Task {
@@ -35,12 +35,14 @@ export interface Label {
 export interface TasksResponse {
   success: boolean;
   message: string;
-  data: Task[];
-  pagination?: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
+  data: {
+    tasks: Task[];
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+    };
   };
   timestamp: string;
 }
@@ -60,6 +62,17 @@ export function useTasks(options?: FetchTasksOptions) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [pagination, setPagination] = useState<TasksResponse['pagination']>(undefined);
+
+  // Keep a stable options object so inline object literals in callers don't trigger request loops.
+  const stableOptions = useMemo(
+    () => ({
+      page: options?.page,
+      limit: options?.limit,
+      status: options?.status,
+      sortBy: options?.sortBy,
+    }),
+    [options?.page, options?.limit, options?.status, options?.sortBy]
+  );
 
   // Build query string from options
   const buildQueryString = useCallback((opts?: FetchTasksOptions) => {
@@ -81,13 +94,11 @@ export function useTasks(options?: FetchTasksOptions) {
       setLoading(true);
       setError(null);
 
-      const queryString = buildQueryString(fetchOptions || options);
+      const queryString = buildQueryString(fetchOptions || stableOptions);
       const response = await apiClient.get<TasksResponse>(`/tasks${queryString}`);
 
-      setTasks(response.data || []);
-      if (response.pagination) {
-        setPagination(response.pagination);
-      }
+      setTasks(response.data?.tasks || []);
+      setPagination(response.data?.pagination);
     } catch (err) {
       const apiError = err instanceof ApiError
         ? err
@@ -97,17 +108,17 @@ export function useTasks(options?: FetchTasksOptions) {
     } finally {
       setLoading(false);
     }
-  }, [options, buildQueryString]);
+  }, [stableOptions, buildQueryString]);
 
   // Initial fetch
   useEffect(() => {
-    fetchTasks(options);
-  }, [options, fetchTasks]);
+    void fetchTasks();
+  }, [fetchTasks]);
 
   // Retry function
   const retry = useCallback(() => {
-    fetchTasks(options);
-  }, [options, fetchTasks]);
+    void fetchTasks();
+  }, [fetchTasks]);
 
   return {
     tasks,
