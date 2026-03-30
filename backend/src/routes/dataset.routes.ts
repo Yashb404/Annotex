@@ -71,7 +71,7 @@ router.post(
 router.post(
   '/:id/publish',
   authenticate,
-  authorize(UserRole.ADMIN),
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
   validate([
     param('id').isUUID(),
     body('batchSize').optional().isInt({ min: 1 }),

@@ -6,7 +6,7 @@ import { config } from '../config/index.js';
  */
 export const rateLimiter = rateLimit({
   windowMs: config.rateLimit.windowMs,
-  max: config.rateLimit.maxRequests,
+  max: config.env === 'development' ? Math.max(config.rateLimit.maxRequests, 1000) : config.rateLimit.maxRequests,
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again later.',
@@ -15,8 +15,8 @@ export const rateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req) => {
-    // Skip rate limiting for health check
-    return req.path === '/health';
+    // Skip rate limiting for health and preflight requests.
+    return req.path === '/health' || req.method === 'OPTIONS';
   },
 });
 

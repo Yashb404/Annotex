@@ -95,8 +95,11 @@ export class BlockchainController {
     const userId = req.userId!;
     const page = parseInt(req.query.page as string) || 1;
     const limit = parseInt(req.query.limit as string) || 10;
+    const includeAll =
+      req.user?.role === 'admin' &&
+      (req.query.all === 'true' || req.query.all === '1');
 
-    const result = await this.blockchainService.getTransactions(userId, page, limit);
+    const result = await this.blockchainService.getTransactions(userId, page, limit, includeAll);
 
     const response: ApiResponse = {
       success: true,

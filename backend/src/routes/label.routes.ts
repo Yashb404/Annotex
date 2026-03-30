@@ -52,6 +52,13 @@ router.post(
   labelController.submitLabel
 );
 
+router.get(
+  '/history',
+  authenticate,
+  authorize(UserRole.CONTRIBUTOR, UserRole.VALIDATOR, UserRole.ADMIN),
+  labelController.getLabelHistory
+);
+
 /**
  * @swagger
  * /labels/{id}:

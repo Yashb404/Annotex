@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
+import { getSession } from "next-auth/react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { API_BASE_URL } from "@/lib/constants";
@@ -9,6 +10,13 @@ type UploadResponse = {
   id: string;
   name: string;
   totalRecords: number;
+  rewardPerRecord: number;
+  totalRewardSOL: number;
+};
+
+type PublishResponse = {
+  datasetId: string;
+  tasksCreated: number;
   rewardPerRecord: number;
   totalRewardSOL: number;
 };
@@ -23,6 +31,7 @@ export default function UploadDatasetPage() {
   const [totalRewardSOL, setTotalRewardSOL] = useState("50");
   const [maxLabelsPerRecord, setMaxLabelsPerRecord] = useState("3");
   const [consensusThreshold, setConsensusThreshold] = useState("0.67");
+  const [autoPublish, setAutoPublish] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [uploaded, setUploaded] = useState<UploadResponse | null>(null);
@@ -39,7 +48,10 @@ export default function UploadDatasetPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!accessToken) {
+    const session = await getSession();
+    const sessionAccessToken = session?.accessToken ?? accessToken;
+
+    if (!sessionAccessToken) {
       setFeedback("Please sign in first.");
       return;
     }
@@ -73,7 +85,7 @@ export default function UploadDatasetPage() {
       const response = await fetch(`${API_BASE_URL}/datasets`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${accessToken}`,
+          Authorization: `Bearer ${sessionAccessToken}`,
         },
         body: formData,
       });
@@ -84,12 +96,40 @@ export default function UploadDatasetPage() {
         data?: UploadResponse;
       };
 
+      if (response.status === 401) {
+        throw new Error("Session expired. Please sign in again and retry the upload.");
+      }
+
       if (!response.ok || !payload.success || !payload.data) {
         throw new Error(payload.message || "Dataset upload failed");
       }
 
+      let publishMessage = "";
+      if (autoPublish) {
+        const publishResponse = await fetch(`${API_BASE_URL}/datasets/${payload.data.id}/publish`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${sessionAccessToken}`,
+          },
+          body: JSON.stringify({}),
+        });
+
+        const publishPayload = (await publishResponse.json()) as {
+          success: boolean;
+          message: string;
+          data?: PublishResponse;
+        };
+
+        if (!publishResponse.ok || !publishPayload.success) {
+          throw new Error(publishPayload.message || "Dataset uploaded, but publish failed");
+        }
+
+        publishMessage = ` ${publishPayload.data?.tasksCreated ?? 0} tasks created.`;
+      }
+
       setUploaded(payload.data);
-      setFeedback("Dataset uploaded successfully. You can now publish it from admin workflow.");
+      setFeedback(`Dataset uploaded successfully.${autoPublish ? publishMessage : " Publish it to generate tasks."}`);
       setFile(null);
       setName("");
       setDescription("");
@@ -123,7 +163,7 @@ export default function UploadDatasetPage() {
             <input className="field" onChange={(event) => setName(event.target.value)} placeholder="Dataset name" value={name} />
 
             <textarea
-              className="field min-h-[100px]"
+              className="field min-h-25"
               onChange={(event) => setDescription(event.target.value)}
               placeholder="Short description"
               value={description}
@@ -183,6 +223,15 @@ export default function UploadDatasetPage() {
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               type="file"
             />
+
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <input
+                checked={autoPublish}
+                onChange={(event) => setAutoPublish(event.target.checked)}
+                type="checkbox"
+              />
+              Auto-publish dataset after upload (create tasks immediately)
+            </label>
 
             <button className="btn-primary" disabled={isSubmitting} type="submit">
               {isSubmitting ? "Uploading..." : "Upload Dataset"}

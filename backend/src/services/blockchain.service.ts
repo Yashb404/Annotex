@@ -360,17 +360,23 @@ export class BlockchainService {
   /**
    * Get transaction history for user
    */
-  async getTransactions(userId: string, page: number = 1, limit: number = 10) {
+  async getTransactions(
+    userId: string,
+    page: number = 1,
+    limit: number = 10,
+    includeAll: boolean = false
+  ) {
     const skip = (page - 1) * limit;
+    const where = includeAll ? undefined : { userId };
 
     const [transactions, total] = await Promise.all([
       prisma.transaction.findMany({
-        where: { userId },
+        where,
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.transaction.count({ where: { userId } }),
+      prisma.transaction.count({ where }),
     ]);
 
     return {

@@ -3,11 +3,14 @@
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useTasks } from '@/hooks/use-tasks';
+import { getSession } from 'next-auth/react';
 import { useTaskLabels, useSubmitLabel } from '@/hooks/use-labels';
+import type { Task } from '@/hooks/use-tasks';
 import { LabelSubmitForm } from '@/components/label-submit-form';
 import { SubmissionFeedback, SubmissionResult } from '@/components/label-submission-feedback';
 import { usePermissions } from '@/components/rbac/use-permissions';
+import { useAuth } from '@/components/providers/auth-provider';
+import { API_BASE_URL } from '@/lib/constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -20,8 +23,12 @@ import { formatDistanceToNow } from 'date-fns';
 export default function TaskDetailsPage() {
   const params = useParams();
   const taskId = params.taskId as string;
-  
-  const { tasks, loading: tasksLoading } = useTasks();
+  const { accessToken } = useAuth();
+
+  const [task, setTask] = useState<Task | null>(null);
+  const [tasksLoading, setTasksLoading] = useState(true);
+  const [taskError, setTaskError] = useState<string | null>(null);
+
   const { labels, loading: labelsLoading, refetch: refetchLabels } = useTaskLabels(taskId);
   const { lastSubmittedLabel, feedback: submitFeedback, error: submitError } = useSubmitLabel();
   const { isContributor, isValidator } = usePermissions();
@@ -29,8 +36,51 @@ export default function TaskDetailsPage() {
   const [showForm, setShowForm] = useState(false);
   const [showResult, setShowResult] = useState(false);
 
-  // Find current task
-  const task = tasks.find((t) => t.id === taskId);
+  useEffect(() => {
+    const fetchTask = async () => {
+      if (!taskId) {
+        return;
+      }
+
+      setTasksLoading(true);
+      setTaskError(null);
+
+      try {
+        const session = await getSession();
+        const token = session?.accessToken ?? accessToken;
+
+        if (!token) {
+          throw new Error('Missing session token. Please sign in again.');
+        }
+
+        const response = await fetch(`${API_BASE_URL}/tasks/${taskId}`, {
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        const payload = (await response.json()) as {
+          success: boolean;
+          message: string;
+          data?: Task;
+        };
+
+        if (!response.ok || !payload.success || !payload.data) {
+          throw new Error(payload.message || 'Failed to load task');
+        }
+
+        setTask(payload.data);
+      } catch (error) {
+        setTask(null);
+        setTaskError(error instanceof Error ? error.message : 'Failed to load task');
+      } finally {
+        setTasksLoading(false);
+      }
+    };
+
+    void fetchTask();
+  }, [taskId, accessToken]);
 
   if (tasksLoading) {
     return (
@@ -44,7 +94,7 @@ export default function TaskDetailsPage() {
     return (
       <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
         <p className="text-lg font-semibold text-red-900">Task not found</p>
-        <p className="text-sm text-red-700 mt-2">The task you're looking for doesn't exist or has been removed.</p>
+        <p className="text-sm text-red-700 mt-2">{taskError ?? "The task you're looking for doesn't exist or has been removed."}</p>
         <Link href="/dashboard">
           <Button variant="outline" className="mt-4">
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -60,6 +110,7 @@ export default function TaskDetailsPage() {
     : 0;
 
   const canSubmitLabel = isContributor() || isValidator();
+  const isAcceptingSubmissions = task.status === 'pending' || task.status === 'in_progress';
 
   return (
     <div className="space-y-8">
@@ -167,7 +218,7 @@ export default function TaskDetailsPage() {
       </div>
 
       {/* Label Submission Form */}
-      {canSubmitLabel && task.status === 'pending' && (
+      {canSubmitLabel && isAcceptingSubmissions && (
         <div className="rounded-lg border p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold">Submit Your Label</h2>
@@ -231,7 +282,7 @@ export default function TaskDetailsPage() {
         </div>
       )}
 
-      {canSubmitLabel && task.status !== 'pending' && (
+      {canSubmitLabel && !isAcceptingSubmissions && (
         <div className="rounded-lg border border-gray-300 bg-gray-50 p-6 text-center">
           <p className="text-sm text-gray-700">
             This task is no longer accepting submissions ({task.status}).

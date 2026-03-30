@@ -1,4 +1,5 @@
 import type { NextAuthOptions } from "next-auth";
+import type { JWT } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 
 import { API_BASE_URL } from "@/lib/constants";
@@ -19,6 +20,71 @@ type NextAuthUser = AuthUser & {
 };
 
 const nextAuthSecret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET ?? "annotex-local-dev-secret";
+const TOKEN_EXPIRY_SKEW_MS = 30_000;
+
+function getAccessTokenExpiry(accessToken?: string): number | undefined {
+  if (!accessToken) {
+    return undefined;
+  }
+
+  try {
+    const payload = JSON.parse(Buffer.from(accessToken.split(".")[1], "base64url").toString("utf8")) as {
+      exp?: number;
+    };
+    return payload.exp ? payload.exp * 1000 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isAccessTokenExpired(expiresAt?: number): boolean {
+  if (!expiresAt) {
+    return true;
+  }
+
+  return Date.now() + TOKEN_EXPIRY_SKEW_MS >= expiresAt;
+}
+
+async function refreshAccessToken(token: JWT): Promise<JWT> {
+  if (!token.refreshToken) {
+    return {
+      ...token,
+      error: "NoRefreshToken",
+    };
+  }
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ refreshToken: token.refreshToken }),
+    });
+
+    const payload = (await response.json()) as ApiResponse<{
+      accessToken: string;
+      refreshToken: string;
+    }>;
+
+    if (!response.ok || !payload.success || !payload.data?.accessToken) {
+      throw new Error(payload.message || "Unable to refresh token");
+    }
+
+    return {
+      ...token,
+      accessToken: payload.data.accessToken,
+      refreshToken: payload.data.refreshToken ?? token.refreshToken,
+      accessTokenExpiresAt: getAccessTokenExpiry(payload.data.accessToken),
+      error: undefined,
+    };
+  } catch {
+    return {
+      ...token,
+      error: "RefreshAccessTokenError",
+    };
+  }
+}
 
 export const authOptions: NextAuthOptions = {
   secret: nextAuthSecret,
@@ -103,9 +169,16 @@ export const authOptions: NextAuthOptions = {
         };
         token.accessToken = authUser.accessToken;
         token.refreshToken = authUser.refreshToken;
+        token.accessTokenExpiresAt = getAccessTokenExpiry(authUser.accessToken);
+
+        return token;
       }
 
-      return token;
+      if (token.accessToken && !isAccessTokenExpired(token.accessTokenExpiresAt as number | undefined)) {
+        return token;
+      }
+
+      return refreshAccessToken(token);
     },
     async session({ session, token }) {
       if (token.user) {
@@ -114,6 +187,8 @@ export const authOptions: NextAuthOptions = {
 
       session.accessToken = token.accessToken as string | undefined;
       session.refreshToken = token.refreshToken as string | undefined;
+      session.accessTokenExpiresAt = token.accessTokenExpiresAt as number | undefined;
+      session.error = token.error as string | undefined;
 
       return session;
     },
