@@ -79,6 +79,19 @@ router.post(
   datasetController.publishDataset
 );
 
+router.patch(
+  '/:id/payout-config',
+  authenticate,
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
+  validate([
+    param('id').isUUID(),
+    body('totalRewardSOL').optional().isFloat({ min: 0 }),
+    body('maxLabelsPerRecord').optional().isInt({ min: 1, max: 10 }),
+    body('consensusThreshold').optional().isFloat({ min: 0.5, max: 1.0 }),
+  ]),
+  datasetController.updateDatasetPayoutConfig
+);
+
 /**
  * @swagger
  * /datasets/{id}:
