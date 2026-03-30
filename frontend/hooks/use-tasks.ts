@@ -18,7 +18,17 @@ export interface Task {
   completedAt?: string;
   datasetId: string;
   assignedToId?: string;
-  dataset?: { id: string; name: string };
+  dataset?: {
+    id: string;
+    name: string;
+    labelType?: string;
+    labelOptions?: unknown;
+  };
+  record?: {
+    id: string;
+    recordNumber: number;
+    rawData: unknown;
+  };
   assignedTo?: { id: string; name: string };
   labels?: Label[];
 }

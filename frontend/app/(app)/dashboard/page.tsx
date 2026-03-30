@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { AdminOnly, ContributorOnly, ValidatorOnly } from "@/components/rbac";
@@ -130,6 +130,15 @@ export default function DashboardPage() {
     }, "Tasks refreshed from backend.");
   };
 
+  const fetchTasksSilent = async () => {
+    const data = await request<{ tasks: Task[] }>("/tasks?limit=25");
+    setTasks(data.tasks ?? []);
+
+    if (!selectedTaskId && data.tasks?.length) {
+      setSelectedTaskId(data.tasks[0].id);
+    }
+  };
+
   const assignTask = async (taskId: string) => {
     await withFeedback(async () => {
       await request(`/tasks/${taskId}/assign`, { method: "POST" });
@@ -182,6 +191,11 @@ export default function DashboardPage() {
     }, "Performance metrics loaded.");
   };
 
+  const fetchUserPerformanceSilent = async () => {
+    const data = await request<UserPerformance>("/analytics/user-performance");
+    setPerformance(data);
+  };
+
   const fetchTransactions = async () => {
     await withFeedback(async () => {
       const data = await request<{ transactions: Transaction[] }>("/blockchain/transactions?limit=10");
@@ -194,6 +208,11 @@ export default function DashboardPage() {
       const data = await request<PendingPayoutSummary>("/payouts/pending");
       setPendingPayoutSummary(data);
     }, "Pending earnings loaded.");
+  };
+
+  const fetchPendingPayoutsSilent = async () => {
+    const data = await request<PendingPayoutSummary>("/payouts/pending");
+    setPendingPayoutSummary(data);
   };
 
   const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
@@ -290,6 +309,23 @@ export default function DashboardPage() {
       setLatestPaymentRequest(data);
     }, "Payout request generated. Use admin wallet on devnet to complete payment.");
   };
+
+  useEffect(() => {
+    if (!accessToken || user?.role !== "contributor") {
+      return;
+    }
+
+    setIsBusy(true);
+    setFeedback("");
+
+    Promise.all([fetchTasksSilent(), fetchUserPerformanceSilent(), fetchPendingPayoutsSilent()])
+      .catch((error) => {
+        setFeedback(error instanceof Error ? error.message : "Failed to load contributor dashboard data");
+      })
+      .finally(() => {
+        setIsBusy(false);
+      });
+  }, [accessToken, user?.role]);
 
   return (
     <section className="space-y-8">
@@ -624,13 +660,25 @@ export default function DashboardPage() {
               <p className="mt-2 text-sm text-muted">Selected: {activeTask?.title ?? "none"}</p>
 
               <form className="mt-4 space-y-3" onSubmit={submitLabel}>
+                <select
+                  className="field"
+                  onChange={(event) => setSelectedTaskId(event.target.value)}
+                  value={selectedTaskId}
+                >
+                  <option value="">Choose a task</option>
+                  {tasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
                 <textarea
                   className="field min-h-28"
                   onChange={(event) => setLabelValue(event.target.value)}
                   placeholder="Enter your label value"
                   value={labelValue}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
+                <button className="btn-primary w-full" disabled={!canCallApi || isBusy || !selectedTaskId} type="submit">
                   Submit label
                 </button>
               </form>

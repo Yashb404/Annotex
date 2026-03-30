@@ -59,4 +59,23 @@ export class PayoutController {
 
     res.status(200).json(response);
   });
+
+  claimMyPayout = asyncHandler(async (req: Request, res: Response) => {
+    const { datasetId } = req.body as { datasetId?: string };
+
+    const payoutRequest = await this.blockchainService.createContributorPayoutRequest({
+      adminUserId: req.userId!,
+      contributorId: req.userId!,
+      datasetId,
+    });
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Batch payout claim created successfully',
+      data: payoutRequest,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
 }

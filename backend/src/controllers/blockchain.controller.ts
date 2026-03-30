@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../middlewares/errorHandler.js';
+import { AppError } from '../middlewares/errorHandler.js';
 import { BlockchainService } from '../services/blockchain.service.js';
 import { ApiResponse } from '../types/index.js';
 
@@ -76,6 +77,14 @@ export class BlockchainController {
 
   confirmTransferRequest = asyncHandler(async (req: Request, res: Response) => {
     const { transactionId } = req.body as { transactionId: string };
+
+    if (req.user?.role === 'contributor') {
+      const transaction = await this.blockchainService.getTransactionById(transactionId);
+      if (transaction.userId !== req.userId) {
+        throw new AppError('Unauthorized to verify this transaction', 403);
+      }
+    }
+
     const result = await this.blockchainService.confirmTransferRequest(transactionId);
 
     const response: ApiResponse = {
