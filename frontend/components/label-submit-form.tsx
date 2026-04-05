@@ -1,23 +1,25 @@
 'use client';
 
-import { useState, useCallback } from 'react';
-import { useSubmitLabel } from '@/hooks/use-labels';
 import {
-  LabelFormData,
-  LabelFormErrors,
-  validateLabelForm,
-  hasFormErrors,
-  getConfidenceLevel,
-  formatConfidencePercent,
-  LABEL_SUGGESTIONS,
+    formatConfidencePercent,
+    getConfidenceLevel,
+    hasFormErrors,
+    LABEL_SUGGESTIONS,
+    LabelFormData,
+    LabelFormErrors,
+    validateLabelForm,
 } from '@/app/(app)/dashboard/labels/label-form.types';
 import { Button } from '@/components/ui/button';
-import { Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { useSubmitLabel } from '@/hooks/use-labels';
+import { AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { useCallback, useState } from 'react';
 
 interface LabelSubmitFormProps {
   taskId: string;
   taskTitle?: string;
   availableOptions?: string[];
+  labelType?: string;
+  labelOptions?: string[];
   onSuccess?: () => void;
   onCancel?: () => void;
   autoFocus?: boolean;
@@ -30,6 +32,8 @@ export function LabelSubmitForm({
   taskId,
   taskTitle = 'Task',
   availableOptions = [],
+  labelType,
+  labelOptions,
   onSuccess,
   onCancel,
   autoFocus = true,
@@ -44,6 +48,19 @@ export function LabelSubmitForm({
 
   const [errors, setErrors] = useState<LabelFormErrors>({});
   const [showSuggestions, setShowSuggestions] = useState(false);
+
+  const allowedOptions = labelOptions && labelOptions.length > 0 ? labelOptions : availableOptions;
+  const effectiveSuggestions =
+    allowedOptions.length > 0
+      ? allowedOptions
+      : (LABEL_SUGGESTIONS.Classification ?? []);
+
+  const valuePlaceholder =
+    allowedOptions.length > 0
+      ? `Choose from: ${allowedOptions.join(', ')}`
+      : labelType === 'text'
+        ? 'Enter your label text'
+        : 'Enter label value';
 
   // Handle form changes
   const handleValueChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -85,12 +102,12 @@ export function LabelSubmitForm({
 
       const trimmedValue = formData.value.trim();
       const normalizedValue =
-        availableOptions.find((option) => option.toLowerCase() === trimmedValue.toLowerCase()) ?? trimmedValue;
+        allowedOptions.find((option) => option.toLowerCase() === trimmedValue.toLowerCase()) ?? trimmedValue;
 
-      if (availableOptions.length > 0 && !availableOptions.includes(normalizedValue)) {
+      if (allowedOptions.length > 0 && !allowedOptions.includes(normalizedValue)) {
         setErrors((prev) => ({
           ...prev,
-          value: `Please choose one of the allowed options: ${availableOptions.join(', ')}`,
+          value: `Please choose one of the allowed options: ${allowedOptions.join(', ')}`,
         }));
         return;
       }
@@ -146,11 +163,12 @@ export function LabelSubmitForm({
         <label htmlFor="label-value" className="block text-sm font-medium text-gray-900">
           Label Value *
         </label>
-        {availableOptions.length > 0 ? (
+        {allowedOptions.length > 0 ? (
           <select
             id="label-value"
             value={formData.value}
             onChange={handleValueChange}
+            autoFocus={autoFocus}
             disabled={isSubmitting}
             className={`w-full px-3 py-2 border rounded-lg font-medium focus:outline-none focus:ring-2 transition ${
               errors.value
@@ -159,7 +177,7 @@ export function LabelSubmitForm({
             } disabled:opacity-50 disabled:cursor-not-allowed`}
           >
             <option value="">Select an option</option>
-            {availableOptions.map((option) => (
+            {allowedOptions.map((option) => (
               <option key={option} value={option}>
                 {option}
               </option>
@@ -171,7 +189,7 @@ export function LabelSubmitForm({
             type="text"
             value={formData.value}
             onChange={handleValueChange}
-            placeholder='e.g., "Cat", "Positive", "Valid"'
+            placeholder={valuePlaceholder}
             autoFocus={autoFocus}
             disabled={isSubmitting}
             className={`w-full px-3 py-2 border rounded-lg font-medium focus:outline-none focus:ring-2 transition ${
@@ -185,14 +203,22 @@ export function LabelSubmitForm({
           <p className="text-sm text-red-600">{errors.value}</p>
         )}
 
-        {availableOptions.length > 0 ? (
+        {allowedOptions.length > 0 ? (
           <p className="text-xs text-gray-500">
-            Allowed options: {availableOptions.join(', ')}
+            Allowed options: {allowedOptions.join(', ')}
           </p>
         ) : null}
 
+        {effectiveSuggestions.length > 0 && (
+          <datalist id="label-suggestions">
+            {effectiveSuggestions.map((suggestion) => (
+              <option key={suggestion} value={suggestion} />
+            ))}
+          </datalist>
+        )}
+
         {/* Suggestions */}
-        {!formData.value && availableOptions.length === 0 && (
+        {!formData.value && allowedOptions.length === 0 && (
           <div>
             <button
               type="button"
@@ -204,7 +230,7 @@ export function LabelSubmitForm({
 
             {showSuggestions && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {LABEL_SUGGESTIONS.Classification?.map((suggestion) => (
+                {effectiveSuggestions.map((suggestion) => (
                   <button
                     key={suggestion}
                     type="button"

@@ -40,6 +40,18 @@ type PendingPayoutSummary = {
   totalPendingCount: number;
 };
 
+type DatasetSummary = {
+  id: string;
+  name: string;
+  format: string;
+  totalRecords: number;
+  createdAt: string;
+  createdBy?: {
+    firstName?: string;
+    lastName?: string;
+  };
+};
+
 type PaymentRequest = {
   transactionId: string;
   paymentUrl: string;
@@ -77,6 +89,7 @@ export default function DashboardPage() {
   const [payoutUserId, setPayoutUserId] = useState<string>("");
   const [latestPaymentRequest, setLatestPaymentRequest] = useState<PaymentRequest | null>(null);
   const [pendingPayoutSummary, setPendingPayoutSummary] = useState<PendingPayoutSummary | null>(null);
+  const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
 
   const canCallApi = Boolean(accessToken);
 
@@ -103,6 +116,27 @@ export default function DashboardPage() {
     }
 
     return payload.data;
+  };
+
+  const requestVoid = async (path: string, init?: RequestInit): Promise<void> => {
+    if (!accessToken) {
+      throw new Error("Missing session token. Please sign in again.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+        ...(init?.headers ?? {}),
+      },
+    });
+
+    const payload = (await response.json()) as ApiEnvelope<unknown>;
+
+    if (!response.ok || !payload.success) {
+      throw new Error(payload.message || "Request failed");
+    }
   };
 
   const withFeedback = async (action: () => Promise<void>, successText: string) => {
@@ -208,11 +242,6 @@ export default function DashboardPage() {
       const data = await request<PendingPayoutSummary>("/payouts/pending");
       setPendingPayoutSummary(data);
     }, "Pending earnings loaded.");
-  };
-
-  const fetchPendingPayoutsSilent = async () => {
-    const data = await request<PendingPayoutSummary>("/payouts/pending");
-    setPendingPayoutSummary(data);
   };
 
   const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
@@ -357,7 +386,7 @@ export default function DashboardPage() {
       <AdminOnly role={user?.role}>
         <div className="space-y-5">
           {/* Admin Action Buttons */}
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-4">
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
               Fetch all tasks
             </button>
@@ -366,6 +395,9 @@ export default function DashboardPage() {
             </button>
             <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
               View transactions
+            </button>
+            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
+              Manage datasets
             </button>
           </div>
 
@@ -433,6 +465,44 @@ export default function DashboardPage() {
             <div className="mt-4 rounded-lg border border-black/10 bg-white/50 p-4 text-sm text-muted">
               <p>Label review functionality: API integration pending</p>
               <p className="mt-2">Buttons for approve/reject will appear once backend endpoints are ready.</p>
+            </div>
+          </article>
+
+          {/* Dataset Management */}
+          <article className="card rounded-[1.75rem] p-6">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Dataset management</h2>
+                <p className="mt-2 text-sm text-muted">Delete mistaken uploads from here (admin only).</p>
+              </div>
+              <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
+                Refresh datasets
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 max-h-96 overflow-y-auto">
+              {datasets.map((dataset) => (
+                <div key={dataset.id} className="rounded-lg border border-black/10 bg-white/60 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">{dataset.name}</p>
+                      <p className="mt-1 break-all text-xs text-muted">ID: {dataset.id}</p>
+                      <p className="mt-1 text-xs text-muted">
+                        {dataset.totalRecords} records | format: {dataset.format} | by {dataset.createdBy?.firstName ?? "Unknown"} {dataset.createdBy?.lastName ?? ""}
+                      </p>
+                    </div>
+                    <button
+                      className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      disabled={!canCallApi || isBusy}
+                      onClick={() => deleteDataset(dataset)}
+                      type="button"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {!datasets.length ? <p className="text-sm text-muted">No datasets loaded yet. Click Refresh datasets.</p> : null}
             </div>
           </article>
 
@@ -632,7 +702,9 @@ export default function DashboardPage() {
                         <button
                           className="btn-secondary whitespace-nowrap"
                           disabled={!canCallApi || isBusy}
-                          onClick={() => setSelectedTaskId(task.id)}
+                          onClick={() => {
+                            setSelectedTaskId(task.id);
+                          }}
                           type="button"
                         >
                           Select
