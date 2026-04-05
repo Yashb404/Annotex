@@ -17,6 +17,7 @@ import { useCallback, useState } from 'react';
 interface LabelSubmitFormProps {
   taskId: string;
   taskTitle?: string;
+  availableOptions?: string[];
   labelType?: string;
   labelOptions?: string[];
   onSuccess?: () => void;
@@ -30,6 +31,7 @@ interface LabelSubmitFormProps {
 export function LabelSubmitForm({
   taskId,
   taskTitle = 'Task',
+  availableOptions = [],
   labelType,
   labelOptions,
   onSuccess,
@@ -47,20 +49,21 @@ export function LabelSubmitForm({
   const [errors, setErrors] = useState<LabelFormErrors>({});
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  const allowedOptions = labelOptions && labelOptions.length > 0 ? labelOptions : availableOptions;
   const effectiveSuggestions =
-    labelOptions && labelOptions.length > 0
-      ? labelOptions
+    allowedOptions.length > 0
+      ? allowedOptions
       : (LABEL_SUGGESTIONS.Classification ?? []);
 
   const valuePlaceholder =
-    labelOptions && labelOptions.length > 0
-      ? `Choose from: ${labelOptions.join(', ')}`
+    allowedOptions.length > 0
+      ? `Choose from: ${allowedOptions.join(', ')}`
       : labelType === 'text'
         ? 'Enter your label text'
         : 'Enter label value';
 
   // Handle form changes
-  const handleValueChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleValueChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const value = e.target.value;
     setFormData((prev) => ({ ...prev, value }));
     if (errors.value) setErrors((prev) => ({ ...prev, value: undefined }));
@@ -97,9 +100,21 @@ export function LabelSubmitForm({
         return;
       }
 
+      const trimmedValue = formData.value.trim();
+      const normalizedValue =
+        allowedOptions.find((option) => option.toLowerCase() === trimmedValue.toLowerCase()) ?? trimmedValue;
+
+      if (allowedOptions.length > 0 && !allowedOptions.includes(normalizedValue)) {
+        setErrors((prev) => ({
+          ...prev,
+          value: `Please choose one of the allowed options: ${allowedOptions.join(', ')}`,
+        }));
+        return;
+      }
+
       // Submit
       const result = await submitLabel(taskId, {
-        value: formData.value.trim(),
+        value: normalizedValue,
         confidence: formData.confidence,
       });
 
@@ -127,7 +142,7 @@ export function LabelSubmitForm({
       {/* Success feedback */}
       {feedback && (
         <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 rounded-lg">
-          <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
+          <CheckCircle className="w-5 h-5 text-green-600 shrink-0" />
           <p className="text-sm text-green-800">{feedback}</p>
         </div>
       )}
@@ -135,7 +150,7 @@ export function LabelSubmitForm({
       {/* Error feedback */}
       {error && (
         <div className="flex items-start gap-3 p-4 bg-red-50 border border-red-200 rounded-lg">
-          <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-medium text-red-900">Submission Failed</p>
             <p className="text-sm text-red-700 mt-1">{error.message}</p>
@@ -148,24 +163,51 @@ export function LabelSubmitForm({
         <label htmlFor="label-value" className="block text-sm font-medium text-gray-900">
           Label Value *
         </label>
-        <input
-          id="label-value"
-          type="text"
-          value={formData.value}
-          onChange={handleValueChange}
-          placeholder={valuePlaceholder}
-          list={effectiveSuggestions.length > 0 ? 'label-suggestions' : undefined}
-          autoFocus={autoFocus}
-          disabled={isSubmitting}
-          className={`w-full px-3 py-2 border rounded-lg font-medium focus:outline-none focus:ring-2 transition ${
-            errors.value
-              ? 'border-red-300 focus:ring-red-500 bg-red-50'
-              : 'border-gray-300 focus:ring-blue-500'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
-        />
+        {allowedOptions.length > 0 ? (
+          <select
+            id="label-value"
+            value={formData.value}
+            onChange={handleValueChange}
+            autoFocus={autoFocus}
+            disabled={isSubmitting}
+            className={`w-full px-3 py-2 border rounded-lg font-medium focus:outline-none focus:ring-2 transition ${
+              errors.value
+                ? 'border-red-300 focus:ring-red-500 bg-red-50'
+                : 'border-gray-300 focus:ring-blue-500'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
+          >
+            <option value="">Select an option</option>
+            {allowedOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            id="label-value"
+            type="text"
+            value={formData.value}
+            onChange={handleValueChange}
+            placeholder={valuePlaceholder}
+            autoFocus={autoFocus}
+            disabled={isSubmitting}
+            className={`w-full px-3 py-2 border rounded-lg font-medium focus:outline-none focus:ring-2 transition ${
+              errors.value
+                ? 'border-red-300 focus:ring-red-500 bg-red-50'
+                : 'border-gray-300 focus:ring-blue-500'
+            } disabled:opacity-50 disabled:cursor-not-allowed`}
+          />
+        )}
         {errors.value && (
           <p className="text-sm text-red-600">{errors.value}</p>
         )}
+
+        {allowedOptions.length > 0 ? (
+          <p className="text-xs text-gray-500">
+            Allowed options: {allowedOptions.join(', ')}
+          </p>
+        ) : null}
 
         {effectiveSuggestions.length > 0 && (
           <datalist id="label-suggestions">
@@ -176,7 +218,7 @@ export function LabelSubmitForm({
         )}
 
         {/* Suggestions */}
-        {!formData.value && (
+        {!formData.value && allowedOptions.length === 0 && (
           <div>
             <button
               type="button"

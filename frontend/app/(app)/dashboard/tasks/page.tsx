@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { useTasks } from "@/hooks/use-tasks";
@@ -41,7 +42,14 @@ export default function TasksPage() {
               <option value="completed">Completed</option>
             </select>
             <button className="btn-secondary" onClick={() => void refetch()} type="button">
-              Refresh
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Refreshing...
+                </span>
+              ) : (
+                "Refresh"
+              )}
             </button>
           </div>
         </div>

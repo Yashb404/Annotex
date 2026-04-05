@@ -110,6 +110,36 @@ export class DatasetController {
   });
 
   /**
+   * Update dataset payout configuration
+   */
+  updateDatasetPayoutConfig = asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { totalRewardSOL, maxLabelsPerRecord, consensusThreshold } = req.body;
+
+    const dataset = await this.datasetService.updateDatasetPayoutConfig(
+      id,
+      {
+        id: req.userId!,
+        role: req.user?.role ?? 'contributor',
+      },
+      {
+        totalRewardSOL: totalRewardSOL !== undefined ? Number(totalRewardSOL) : undefined,
+        maxLabelsPerRecord: maxLabelsPerRecord !== undefined ? Number(maxLabelsPerRecord) : undefined,
+        consensusThreshold: consensusThreshold !== undefined ? Number(consensusThreshold) : undefined,
+      }
+    );
+
+    const response: ApiResponse = {
+      success: true,
+      message: 'Dataset payout configuration updated successfully',
+      data: dataset,
+      timestamp: new Date().toISOString(),
+    };
+
+    res.status(200).json(response);
+  });
+
+  /**
    * Get dataset by ID
    */
   getDatasetById = asyncHandler(async (req: Request, res: Response) => {

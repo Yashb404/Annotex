@@ -102,7 +102,7 @@ function extractRecordText(rawData: unknown): string {
 export default function TaskDetailsPage() {
   const params = useParams();
   const taskId = params.taskId as string;
-  const { accessToken } = useAuth();
+  const { accessToken, user } = useAuth();
 
   const [task, setTask] = useState<Task | null>(null);
   const [taskRecords, setTaskRecords] = useState<TaskRecord[]>([]);
@@ -209,9 +209,12 @@ export default function TaskDetailsPage() {
 
   const canSubmitLabel = isContributor() || isValidator();
   const isAcceptingSubmissions = task.status === 'pending' || task.status === 'in_progress';
+  const hasCurrentUserSubmitted = Boolean(
+    user?.id && labels.some((label) => label.contributorId === user.id)
+  );
   const activeRecord = task.record ?? taskRecords[0];
   const labelOptions = Array.isArray(task.dataset?.labelOptions)
-    ? (task.dataset?.labelOptions.filter((option): option is string => typeof option === 'string'))
+    ? task.dataset.labelOptions.filter((option): option is string => typeof option === 'string')
     : [];
   const activeRecordImagePath = getRecordImagePath(activeRecord?.rawData);
   const activeRecordImageUrl = activeRecordImagePath && !activeRecordImagePath.startsWith('http') && !activeRecordImagePath.startsWith('data:')
@@ -266,6 +269,14 @@ export default function TaskDetailsPage() {
       <div className="rounded-lg border p-6 space-y-4">
         <h2 className="text-xl font-semibold">Description</h2>
         <p className="text-gray-700 leading-relaxed">{task.description}</p>
+        {task.record?.rawData ? (
+          <div className="rounded-lg bg-gray-50 p-4">
+            <p className="text-sm font-semibold text-gray-900">Record data</p>
+            <pre className="mt-2 overflow-x-auto text-xs text-gray-700">
+              {JSON.stringify(task.record.rawData, null, 2)}
+            </pre>
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 text-sm text-gray-600 pt-4 border-t">
           <span>Created {formatDistanceToNow(new Date(task.createdAt), { addSuffix: true })}</span>
           {task.assignedTo && (
@@ -287,7 +298,7 @@ export default function TaskDetailsPage() {
               <div className="overflow-hidden rounded-md border border-gray-200 bg-gray-50">
                 <img
                   alt={`Record ${activeRecord.recordNumber}`}
-                  className="mx-auto max-h-[480px] w-full object-contain bg-white"
+                  className="mx-auto max-h-120 w-full object-contain bg-white"
                   src={activeRecordImageUrl}
                 />
               </div>
@@ -349,7 +360,7 @@ export default function TaskDetailsPage() {
       </div>
 
       {/* Label Submission Form */}
-      {canSubmitLabel && isAcceptingSubmissions && (
+      {canSubmitLabel && isAcceptingSubmissions && !hasCurrentUserSubmitted && (
         <div className="rounded-lg border p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-semibold">Submit Your Label</h2>
@@ -403,6 +414,14 @@ export default function TaskDetailsPage() {
               onCancel={() => setShowForm(false)}
             />
           )}
+        </div>
+      )}
+
+      {canSubmitLabel && isAcceptingSubmissions && hasCurrentUserSubmitted && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-6 text-center">
+          <p className="text-sm text-amber-800">
+            You have already submitted a label for this task. Additional labels for consensus should come from other contributors.
+          </p>
         </div>
       )}
 

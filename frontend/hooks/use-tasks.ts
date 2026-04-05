@@ -72,7 +72,7 @@ export function useTasks(options?: FetchTasksOptions) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
-  const [pagination, setPagination] = useState<TasksResponse['pagination']>(undefined);
+  const [pagination, setPagination] = useState<TasksResponse['data']['pagination'] | undefined>(undefined);
 
   // Keep a stable options object so inline object literals in callers don't trigger request loops.
   const stableOptions = useMemo(
@@ -88,13 +88,13 @@ export function useTasks(options?: FetchTasksOptions) {
   // Build query string from options
   const buildQueryString = useCallback((opts?: FetchTasksOptions) => {
     if (!opts) return '';
-    
+
     const params = new URLSearchParams();
     if (opts.page) params.append('page', opts.page.toString());
     if (opts.limit) params.append('limit', opts.limit.toString());
     if (opts.status) params.append('status', opts.status);
     if (opts.sortBy) params.append('sortBy', opts.sortBy);
-    
+
     const queryString = params.toString();
     return queryString ? `?${queryString}` : '';
   }, []);
@@ -137,6 +137,6 @@ export function useTasks(options?: FetchTasksOptions) {
     error,
     pagination,
     refetch: retry,
-    setTasks, // For manual updates
+    setTasks,
   };
 }

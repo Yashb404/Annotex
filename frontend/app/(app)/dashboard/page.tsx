@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { AdminOnly, ContributorOnly, ValidatorOnly } from "@/components/rbac";
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   const [labelValue, setLabelValue] = useState<string>("");
   const [walletAddress, setWalletAddress] = useState<string>(user?.walletAddress ?? "");
   const [isBusy, setIsBusy] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<string>("");
   const [newTaskTitle, setNewTaskTitle] = useState<string>("");
   const [newTaskDescription, setNewTaskDescription] = useState<string>("");
@@ -153,6 +155,23 @@ export default function DashboardPage() {
     }
   };
 
+  const runWithActionLoader = async (key: string, action: () => Promise<void>) => {
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      await action();
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
+    }
+  };
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
+
   const fetchTasks = async () => {
     await withFeedback(async () => {
       const data = await request<{ tasks: Task[] }>("/tasks?limit=25");
@@ -164,6 +183,15 @@ export default function DashboardPage() {
     }, "Tasks refreshed from backend.");
   };
 
+  const fetchTasksSilent = async () => {
+    const data = await request<{ tasks: Task[] }>("/tasks?limit=25");
+    setTasks(data.tasks ?? []);
+
+    if (!selectedTaskId && data.tasks?.length) {
+      setSelectedTaskId(data.tasks[0].id);
+    }
+  };
+
   const assignTask = async (taskId: string) => {
     await withFeedback(async () => {
       await request(`/tasks/${taskId}/assign`, { method: "POST" });
@@ -173,40 +201,52 @@ export default function DashboardPage() {
 
   const submitLabel = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, submitLabel: true }));
 
     if (!selectedTaskId || !labelValue.trim()) {
       setFeedback("Select a task and enter a label value.");
+      setActionLoading((prev) => ({ ...prev, submitLabel: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/labels", {
-        method: "POST",
-        body: JSON.stringify({
-          taskId: selectedTaskId,
-          value: labelValue.trim(),
-          confidence: 1,
-        }),
-      });
-      setLabelValue("");
-      await fetchTasks();
-    }, "Label submitted.");
+    try {
+      await withFeedback(async () => {
+        await request("/labels", {
+          method: "POST",
+          body: JSON.stringify({
+            taskId: selectedTaskId,
+            value: labelValue.trim(),
+            confidence: 1,
+          }),
+        });
+        setLabelValue("");
+        await fetchTasks();
+      }, "Label submitted.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, submitLabel: false }));
+    }
   };
 
   const connectWallet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, saveWallet: true }));
 
     if (!walletAddress.trim()) {
       setFeedback("Enter a wallet address.");
+      setActionLoading((prev) => ({ ...prev, saveWallet: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/blockchain/connect-wallet", {
-        method: "POST",
-        body: JSON.stringify({ walletAddress: walletAddress.trim() }),
-      });
-    }, "Wallet connected.");
+    try {
+      await withFeedback(async () => {
+        await request("/blockchain/connect-wallet", {
+          method: "POST",
+          body: JSON.stringify({ walletAddress: walletAddress.trim() }),
+        });
+      }, "Wallet connected.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, saveWallet: false }));
+    }
   };
 
   const fetchUserPerformance = async () => {
@@ -214,6 +254,11 @@ export default function DashboardPage() {
       const data = await request<UserPerformance>("/analytics/user-performance");
       setPerformance(data);
     }, "Performance metrics loaded.");
+  };
+
+  const fetchUserPerformanceSilent = async () => {
+    const data = await request<UserPerformance>("/analytics/user-performance");
+    setPerformance(data);
   };
 
   const fetchTransactions = async () => {
@@ -230,6 +275,11 @@ export default function DashboardPage() {
     }, "Pending earnings loaded.");
   };
 
+  const fetchPendingPayoutsSilent = async () => {
+    const data = await request<PendingPayoutSummary>("/payouts/pending");
+    setPendingPayoutSummary(data);
+  };
+
   const fetchDatasets = async () => {
     await withFeedback(async () => {
       const data = await request<{ datasets: DatasetSummary[] }>("/datasets?limit=25");
@@ -238,38 +288,39 @@ export default function DashboardPage() {
   };
 
   const deleteDataset = async (dataset: DatasetSummary) => {
-    const confirmed = window.confirm(`Delete dataset \"${dataset.name}\"? This will remove its records, tasks, and labels.`);
-    if (!confirmed) {
-      return;
-    }
-
     await withFeedback(async () => {
       await requestVoid(`/datasets/${dataset.id}`, { method: "DELETE" });
       await fetchDatasets();
-    }, `Dataset \"${dataset.name}\" deleted.`);
+    }, "Dataset deleted successfully.");
   };
 
   const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, generateFundingQr: true }));
 
     if (!fundingDatasetId.trim() || !fundingAmount.trim()) {
       setFeedback("Enter dataset id and funding amount.");
+      setActionLoading((prev) => ({ ...prev, generateFundingQr: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      const data = await request<PaymentRequest>("/blockchain/project-funding-request", {
-        method: "POST",
-        body: JSON.stringify({
-          datasetId: fundingDatasetId.trim(),
-          amountSOL: Number(fundingAmount),
-          label: "Annotex Project Funding",
-          message: "Fund dataset rewards on Solana devnet",
-        }),
-      });
+    try {
+      await withFeedback(async () => {
+        const data = await request<PaymentRequest>("/blockchain/project-funding-request", {
+          method: "POST",
+          body: JSON.stringify({
+            datasetId: fundingDatasetId.trim(),
+            amountSOL: Number(fundingAmount),
+            label: "Annotex Project Funding",
+            message: "Fund dataset rewards on Solana devnet",
+          }),
+        });
 
-      setLatestPaymentRequest(data);
-    }, "Funding request generated. Scan QR in a Solana wallet on devnet.");
+        setLatestPaymentRequest(data);
+      }, "Funding request generated. Scan QR in a Solana wallet on devnet.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, generateFundingQr: false }));
+    }
   };
 
   const confirmTransfer = async (transactionId: string) => {
@@ -287,26 +338,32 @@ export default function DashboardPage() {
 
   const createTask = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, createTask: true }));
 
     if (!newTaskTitle.trim() || !newTaskDescription.trim() || !newTaskReward.trim()) {
       setFeedback("Fill in all task fields.");
+      setActionLoading((prev) => ({ ...prev, createTask: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/tasks", {
-        method: "POST",
-        body: JSON.stringify({
-          title: newTaskTitle.trim(),
-          description: newTaskDescription.trim(),
-          reward: parseFloat(newTaskReward),
-        }),
-      });
-      setNewTaskTitle("");
-      setNewTaskDescription("");
-      setNewTaskReward("");
-      await fetchTasks();
-    }, "Task created successfully.");
+    try {
+      await withFeedback(async () => {
+        await request("/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            title: newTaskTitle.trim(),
+            description: newTaskDescription.trim(),
+            reward: parseFloat(newTaskReward),
+          }),
+        });
+        setNewTaskTitle("");
+        setNewTaskDescription("");
+        setNewTaskReward("");
+        await fetchTasks();
+      }, "Task created successfully.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, createTask: false }));
+    }
   };
 
   const approveLabel = async (labelId: string) => {
@@ -328,21 +385,44 @@ export default function DashboardPage() {
 
   const triggerPayout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, generatePayoutQr: true }));
 
     if (!payoutUserId.trim()) {
       setFeedback("Enter a contributor user id for payout.");
+      setActionLoading((prev) => ({ ...prev, generatePayoutQr: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      const data = await request<PaymentRequest>("/payouts/trigger", {
-        method: "POST",
-        body: JSON.stringify({ userId: payoutUserId.trim() }),
-      });
+    try {
+      await withFeedback(async () => {
+        const data = await request<PaymentRequest>("/payouts/trigger", {
+          method: "POST",
+          body: JSON.stringify({ userId: payoutUserId.trim() }),
+        });
 
-      setLatestPaymentRequest(data);
-    }, "Payout request generated. Use admin wallet on devnet to complete payment.");
+        setLatestPaymentRequest(data);
+      }, "Payout request generated. Use admin wallet on devnet to complete payment.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, generatePayoutQr: false }));
+    }
   };
+
+  useEffect(() => {
+    if (!accessToken || user?.role !== "contributor") {
+      return;
+    }
+
+    setIsBusy(true);
+    setFeedback("");
+
+    Promise.all([fetchTasksSilent(), fetchUserPerformanceSilent(), fetchPendingPayoutsSilent()])
+      .catch((error) => {
+        setFeedback(error instanceof Error ? error.message : "Failed to load contributor dashboard data");
+      })
+      .finally(() => {
+        setIsBusy(false);
+      });
+  }, [accessToken, user?.role]);
 
   return (
     <section className="space-y-8">
@@ -375,17 +455,65 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Admin Action Buttons */}
           <div className="grid gap-4 md:grid-cols-4">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Fetch all tasks
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.fetchAllTasks}
+              onClick={() => void runWithActionLoader("fetchAllTasks", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.fetchAllTasks ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Fetch all tasks"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              View statistics
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewStatistics}
+              onClick={() => void runWithActionLoader("viewStatistics", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.viewStatistics ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View statistics"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              View transactions
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewTransactions}
+              onClick={() => void runWithActionLoader("viewTransactions", fetchTransactions)}
+              type="button"
+            >
+              {actionLoading.viewTransactions ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View transactions"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
-              Manage datasets
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.manageDatasets}
+              onClick={() => void runWithActionLoader("manageDatasets", fetchDatasets)}
+              type="button"
+            >
+              {actionLoading.manageDatasets ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Manage datasets"
+              )}
             </button>
           </div>
 
@@ -419,8 +547,12 @@ export default function DashboardPage() {
                   step="0.01"
                   value={newTaskReward}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Create Task
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.createTask}
+                  type="submit"
+                >
+                  {actionLoading.createTask ? renderLoadingLabel("Creating...") : "Create Task"}
                 </button>
               </form>
             </article>
@@ -463,8 +595,20 @@ export default function DashboardPage() {
                 <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Dataset management</h2>
                 <p className="mt-2 text-sm text-muted">Delete mistaken uploads from here (admin only).</p>
               </div>
-              <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
-                Refresh datasets
+              <button
+                className="btn-secondary"
+                disabled={!canCallApi || isBusy || actionLoading.refreshDatasets}
+                onClick={() => void runWithActionLoader("refreshDatasets", fetchDatasets)}
+                type="button"
+              >
+                {actionLoading.refreshDatasets ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Refreshing...
+                  </span>
+                ) : (
+                  "Refresh datasets"
+                )}
               </button>
             </div>
 
@@ -481,11 +625,11 @@ export default function DashboardPage() {
                     </div>
                     <button
                       className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={!canCallApi || isBusy}
-                      onClick={() => deleteDataset(dataset)}
+                      disabled={!canCallApi || isBusy || actionLoading[`delete-dataset-${dataset.id}`]}
+                      onClick={() => void runWithActionLoader(`delete-dataset-${dataset.id}`, async () => deleteDataset(dataset))}
                       type="button"
                     >
-                      Delete
+                      {actionLoading[`delete-dataset-${dataset.id}`] ? renderLoadingLabel("Deleting...") : "Delete"}
                     </button>
                   </div>
                 </div>
@@ -517,8 +661,12 @@ export default function DashboardPage() {
                   type="number"
                   value={fundingAmount}
                 />
-                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Generate funding QR
+                <button
+                  className="btn-secondary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.generateFundingQr}
+                  type="submit"
+                >
+                  {actionLoading.generateFundingQr ? renderLoadingLabel("Generating...") : "Generate funding QR"}
                 </button>
               </form>
 
@@ -530,8 +678,12 @@ export default function DashboardPage() {
                   placeholder="Contributor user ID"
                   value={payoutUserId}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Generate payout QR
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.generatePayoutQr}
+                  type="submit"
+                >
+                  {actionLoading.generatePayoutQr ? renderLoadingLabel("Generating...") : "Generate payout QR"}
                 </button>
               </form>
             </div>
@@ -548,11 +700,11 @@ export default function DashboardPage() {
                 <img alt="Solana payment QR" className="mt-3 h-44 w-44 rounded-lg border border-black/10" src={latestPaymentRequest.qrCode} />
                 <button
                   className="btn-secondary mt-3"
-                  disabled={!canCallApi || isBusy}
-                  onClick={() => confirmTransfer(latestPaymentRequest.transactionId)}
+                  disabled={!canCallApi || isBusy || actionLoading.confirmPayment}
+                  onClick={() => void runWithActionLoader("confirmPayment", async () => confirmTransfer(latestPaymentRequest.transactionId))}
                   type="button"
                 >
-                  Confirm on-chain payment
+                  {actionLoading.confirmPayment ? renderLoadingLabel("Confirming...") : "Confirm on-chain payment"}
                 </button>
               </div>
             ) : null}
@@ -569,11 +721,35 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Validator Action Buttons */}
           <div className="grid gap-4 md:grid-cols-2">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Load labels to review
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadLabelsToReview}
+              onClick={() => void runWithActionLoader("loadLabelsToReview", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.loadLabelsToReview ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load labels to review"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              View metrics
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewMetrics}
+              onClick={() => void runWithActionLoader("viewMetrics", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.viewMetrics ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View metrics"
+              )}
             </button>
           </div>
 
@@ -599,19 +775,19 @@ export default function DashboardPage() {
                       <div className="flex flex-col gap-2">
                         <button
                           className="btn-primary px-3 py-1 text-sm"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => approveLabel(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`approve-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`approve-${task.id}`, async () => approveLabel(task.id))}
                           type="button"
                         >
-                          Approve
+                          {actionLoading[`approve-${task.id}`] ? renderLoadingLabel("Approving...") : "Approve"}
                         </button>
                         <button
                           className="btn-secondary px-3 py-1 text-sm"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => rejectLabel(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`reject-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`reject-${task.id}`, async () => rejectLabel(task.id))}
                           type="button"
                         >
-                          Reject
+                          {actionLoading[`reject-${task.id}`] ? renderLoadingLabel("Rejecting...") : "Reject"}
                         </button>
                       </div>
                     </div>
@@ -649,17 +825,65 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Contributor Action Buttons */}
           <div className="grid gap-4 md:grid-cols-4">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Refresh tasks
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.refreshTasks}
+              onClick={() => void runWithActionLoader("refreshTasks", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.refreshTasks ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Refreshing...
+                </span>
+              ) : (
+                "Refresh tasks"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              Load performance
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadPerformance}
+              onClick={() => void runWithActionLoader("loadPerformance", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.loadPerformance ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load performance"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchPendingPayouts} type="button">
-              Pending earnings
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.pendingEarnings}
+              onClick={() => void runWithActionLoader("pendingEarnings", fetchPendingPayouts)}
+              type="button"
+            >
+              {actionLoading.pendingEarnings ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Pending earnings"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              Load transactions
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadTransactions}
+              onClick={() => void runWithActionLoader("loadTransactions", fetchTransactions)}
+              type="button"
+            >
+              {actionLoading.loadTransactions ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load transactions"
+              )}
             </button>
           </div>
 
@@ -699,11 +923,11 @@ export default function DashboardPage() {
                         </button>
                         <button
                           className="btn-primary whitespace-nowrap"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => assignTask(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`join-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`join-${task.id}`, async () => assignTask(task.id))}
                           type="button"
                         >
-                          Join
+                          {actionLoading[`join-${task.id}`] ? renderLoadingLabel("Joining...") : "Join"}
                         </button>
                       </div>
                     </div>
@@ -720,14 +944,30 @@ export default function DashboardPage() {
               <p className="mt-2 text-sm text-muted">Selected: {activeTask?.title ?? "none"}</p>
 
               <form className="mt-4 space-y-3" onSubmit={submitLabel}>
+                <select
+                  className="field"
+                  onChange={(event) => setSelectedTaskId(event.target.value)}
+                  value={selectedTaskId}
+                >
+                  <option value="">Choose a task</option>
+                  {tasks.map((task) => (
+                    <option key={task.id} value={task.id}>
+                      {task.title}
+                    </option>
+                  ))}
+                </select>
                 <textarea
                   className="field min-h-28"
                   onChange={(event) => setLabelValue(event.target.value)}
                   placeholder="Enter your label value"
                   value={labelValue}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Submit label
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || !selectedTaskId || actionLoading.submitLabel}
+                  type="submit"
+                >
+                  {actionLoading.submitLabel ? renderLoadingLabel("Submitting...") : "Submit label"}
                 </button>
               </form>
 
@@ -741,8 +981,12 @@ export default function DashboardPage() {
                   placeholder="Solana wallet address (base58)"
                   value={walletAddress}
                 />
-                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Save address
+                <button
+                  className="btn-secondary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.saveWallet}
+                  type="submit"
+                >
+                  {actionLoading.saveWallet ? renderLoadingLabel("Saving...") : "Save address"}
                 </button>
               </form>
             </article>

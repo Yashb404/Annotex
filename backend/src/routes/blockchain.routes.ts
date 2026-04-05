@@ -65,7 +65,7 @@ router.post(
 router.post(
   '/confirm-transfer',
   authenticate,
-  authorize(UserRole.ADMIN, UserRole.VALIDATOR),
+  authorize(UserRole.ADMIN, UserRole.VALIDATOR, UserRole.CONTRIBUTOR),
   validate([body('transactionId').isUUID()]),
   blockchainController.confirmTransferRequest
 );

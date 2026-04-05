@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getSession } from "next-auth/react";
 
 import { useAuth } from "@/components/providers/auth-provider";
@@ -23,6 +24,14 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UserItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const loadUsers = async () => {
     if (user?.role !== "admin") {
@@ -82,8 +91,20 @@ export default function UsersPage() {
             <h1 className="mt-2 font-mono text-3xl font-semibold tracking-[-0.04em]">Users</h1>
             <p className="mt-2 text-sm text-muted">Manage contributors, validators, and admins.</p>
           </div>
-          <button className="btn-secondary" disabled={loading} onClick={() => void loadUsers()} type="button">
-            Refresh
+          <button
+            className="btn-secondary"
+            disabled={loading || refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await loadUsers();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+            type="button"
+          >
+            {refreshing ? renderLoadingLabel("Refreshing...") : "Refresh"}
           </button>
         </div>
       </article>

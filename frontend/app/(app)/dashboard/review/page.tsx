@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getSession } from "next-auth/react";
 import Link from "next/link";
 
@@ -32,8 +33,16 @@ export default function ReviewPage() {
   const [labelsByTask, setLabelsByTask] = useState<Record<string, Label[]>>({});
   const [feedback, setFeedback] = useState("");
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
 
   const canReview = user?.role === "validator" || user?.role === "admin";
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const request = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     const session = await getSession();
@@ -108,6 +117,8 @@ export default function ReviewPage() {
   );
 
   const moderate = async (labelId: string, action: "approve" | "reject") => {
+    const actionKey = `${action}-${labelId}`;
+    setActionLoading((prev) => ({ ...prev, [actionKey]: true }));
     setLoading(true);
     setFeedback("");
     try {
@@ -120,6 +131,7 @@ export default function ReviewPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : `Failed to ${action} label`);
     } finally {
+      setActionLoading((prev) => ({ ...prev, [actionKey]: false }));
       setLoading(false);
     }
   };
@@ -141,8 +153,15 @@ export default function ReviewPage() {
             <h1 className="mt-2 font-mono text-3xl font-semibold tracking-[-0.04em]">Review Labels</h1>
             <p className="mt-2 text-sm text-muted">Pending labels: {pendingCount}</p>
           </div>
-          <button className="btn-secondary" disabled={loading} onClick={() => void loadReviewQueue()} type="button">
-            Refresh queue
+          <button className="btn-secondary" disabled={loading || actionLoading.refreshQueue} onClick={async () => {
+            setActionLoading((prev) => ({ ...prev, refreshQueue: true }));
+            try {
+              await loadReviewQueue();
+            } finally {
+              setActionLoading((prev) => ({ ...prev, refreshQueue: false }));
+            }
+          }} type="button">
+            {actionLoading.refreshQueue ? renderLoadingLabel("Refreshing...") : "Refresh queue"}
           </button>
         </div>
       </article>
@@ -175,11 +194,21 @@ export default function ReviewPage() {
                     Confidence: {Math.round((label.confidence ?? 1) * 100)}% | Contributor: {label.contributor?.email ?? label.contributor?.id ?? "unknown"}
                   </p>
                   <div className="mt-3 flex gap-2">
-                    <button className="btn-primary" disabled={loading} onClick={() => void moderate(label.id, "approve")} type="button">
-                      Approve
+                    <button
+                      className="btn-primary"
+                      disabled={loading || actionLoading[`approve-${label.id}`]}
+                      onClick={() => void moderate(label.id, "approve")}
+                      type="button"
+                    >
+                      {actionLoading[`approve-${label.id}`] ? renderLoadingLabel("Approving...") : "Approve"}
                     </button>
-                    <button className="btn-secondary" disabled={loading} onClick={() => void moderate(label.id, "reject")} type="button">
-                      Reject
+                    <button
+                      className="btn-secondary"
+                      disabled={loading || actionLoading[`reject-${label.id}`]}
+                      onClick={() => void moderate(label.id, "reject")}
+                      type="button"
+                    >
+                      {actionLoading[`reject-${label.id}`] ? renderLoadingLabel("Rejecting...") : "Reject"}
                     </button>
                   </div>
                 </div>

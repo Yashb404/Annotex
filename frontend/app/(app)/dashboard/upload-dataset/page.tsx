@@ -2,6 +2,7 @@
 
 import { getSession } from "next-auth/react";
 import { FormEvent, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { API_BASE_URL } from "@/lib/constants";
@@ -21,6 +22,14 @@ type PublishResponse = {
   totalRewardSOL: number;
 };
 
+type UpdatedDatasetResponse = {
+  id: string;
+  totalRewardSOL: number;
+  rewardPerRecord: number;
+  maxLabelsPerRecord: number;
+  consensusThreshold: number;
+};
+
 export default function UploadDatasetPage() {
   const { accessToken, user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
@@ -32,9 +41,21 @@ export default function UploadDatasetPage() {
   const [maxLabelsPerRecord, setMaxLabelsPerRecord] = useState("3");
   const [consensusThreshold, setConsensusThreshold] = useState("0.67");
   const [autoPublish, setAutoPublish] = useState(true);
+  const [configDatasetId, setConfigDatasetId] = useState("");
+  const [configReward, setConfigReward] = useState("50");
+  const [configMaxLabels, setConfigMaxLabels] = useState("3");
+  const [configConsensus, setConfigConsensus] = useState("0.67");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeAction, setActiveAction] = useState<"upload" | "config" | null>(null);
   const [feedback, setFeedback] = useState("");
   const [uploaded, setUploaded] = useState<UploadResponse | null>(null);
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const optionsAsArray = useMemo(
     () =>
@@ -67,6 +88,7 @@ export default function UploadDatasetPage() {
     }
 
     setIsSubmitting(true);
+    setActiveAction("upload");
     setFeedback("");
     setUploaded(null);
 
@@ -136,6 +158,62 @@ export default function UploadDatasetPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Upload failed");
     } finally {
+      setActiveAction(null);
+      setIsSubmitting(false);
+    }
+  };
+
+  const onUpdatePayoutConfig = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const session = await getSession();
+    const sessionAccessToken = session?.accessToken ?? accessToken;
+
+    if (!sessionAccessToken) {
+      setFeedback("Please sign in first.");
+      return;
+    }
+
+    if (!configDatasetId.trim()) {
+      setFeedback("Enter a dataset ID to update payout config.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setActiveAction("config");
+    setFeedback("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/datasets/${configDatasetId.trim()}/payout-config`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionAccessToken}`,
+        },
+        body: JSON.stringify({
+          totalRewardSOL: Number(configReward),
+          maxLabelsPerRecord: Number(configMaxLabels),
+          consensusThreshold: Number(configConsensus),
+        }),
+      });
+
+      const payload = (await response.json()) as {
+        success: boolean;
+        message: string;
+        data?: UpdatedDatasetResponse;
+      };
+
+      if (!response.ok || !payload.success || !payload.data) {
+        throw new Error(payload.message || "Failed to update payout config");
+      }
+
+      setFeedback(
+        `Payout config updated. Reward per record: ${payload.data.rewardPerRecord.toFixed(6)} SOL (total ${payload.data.totalRewardSOL} SOL).`
+      );
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : "Failed to update payout config");
+    } finally {
+      setActiveAction(null);
       setIsSubmitting(false);
     }
   };
@@ -234,7 +312,7 @@ export default function UploadDatasetPage() {
             </label>
 
             <button className="btn-primary" disabled={isSubmitting} type="submit">
-              {isSubmitting ? "Uploading..." : "Upload Dataset"}
+              {activeAction === "upload" ? renderLoadingLabel("Uploading...") : "Upload Dataset"}
             </button>
           </form>
 
@@ -258,6 +336,57 @@ export default function UploadDatasetPage() {
           ) : null}
         </article>
       )}
+
+      {isAllowed ? (
+        <article className="card rounded-[1.75rem] p-6">
+          <h2 className="font-mono text-xl font-semibold tracking-[-0.04em]">Adjust Dataset Payout Config</h2>
+          <p className="mt-2 text-sm text-muted">Validators can customize payout before publishing a dataset.</p>
+
+          <form className="mt-4 space-y-3" onSubmit={onUpdatePayoutConfig}>
+            <input
+              className="field"
+              onChange={(event) => setConfigDatasetId(event.target.value)}
+              placeholder="Dataset ID"
+              value={configDatasetId}
+            />
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <input
+                className="field"
+                min="0"
+                onChange={(event) => setConfigReward(event.target.value)}
+                placeholder="Total reward (SOL)"
+                step="0.001"
+                type="number"
+                value={configReward}
+              />
+              <input
+                className="field"
+                max="10"
+                min="1"
+                onChange={(event) => setConfigMaxLabels(event.target.value)}
+                placeholder="Max labels / record"
+                type="number"
+                value={configMaxLabels}
+              />
+              <input
+                className="field"
+                max="1"
+                min="0.5"
+                onChange={(event) => setConfigConsensus(event.target.value)}
+                placeholder="Consensus threshold"
+                step="0.01"
+                type="number"
+                value={configConsensus}
+              />
+            </div>
+
+            <button className="btn-secondary" disabled={isSubmitting} type="submit">
+              {activeAction === "config" ? renderLoadingLabel("Updating...") : "Update payout config"}
+            </button>
+          </form>
+        </article>
+      ) : null}
     </section>
   );
 }

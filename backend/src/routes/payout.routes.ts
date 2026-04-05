@@ -27,6 +27,14 @@ router.post(
   payoutController.triggerPayout
 );
 
+router.post(
+  '/claim',
+  authenticate,
+  authorize(UserRole.CONTRIBUTOR),
+  validate([body('datasetId').optional().isUUID()]),
+  payoutController.claimMyPayout
+);
+
 router.get(
   '/pending',
   authenticate,

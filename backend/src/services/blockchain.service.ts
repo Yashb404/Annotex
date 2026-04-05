@@ -1,18 +1,40 @@
-import { encodeURL, findReference, validateTransfer } from '@solana/pay';
 import BigNumber from 'bignumber.js';
+import { Prisma } from '../generated/prisma/index.js';
 import QRCode from 'qrcode';
-import { Connection, Keypair, PublicKey } from '@solana/web3.js';
+import { Connection, Finality, Keypair, PublicKey } from '@solana/web3.js';
 import { config } from '../config/index.js';
 import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { TransactionStatus } from '../types/index.js';
+import { encodeSolanaPayUrl, findTransferReference, validateSolTransfer } from '../utils/solanaPay.js';
+
+const CLAIM_EXPIRY_MS = 30 * 60 * 1000;
+const CONFIRMATION_COMMITMENT: Finality = 'confirmed';
+
+type TransactionMetadata = Record<string, unknown>;
+
+type ContributorPayoutMetadata = TransactionMetadata & {
+  type: 'contributor_payout';
+  payoutIds: string[];
+  contributorId: string;
+  datasetId: string | null;
+  reference: string;
+  paymentUrl: string;
+  network: string;
+  createdBy: string;
+  claimStatus: 'awaiting_payment' | 'confirmed' | 'failed' | 'expired';
+  claimExpiresAt: string;
+};
 
 export class BlockchainService {
   private connection: Connection;
+  private readonly networkLabel: string;
 
   constructor() {
-    this.connection = new Connection(config.blockchain.solanaRpcUrl, 'confirmed');
+    this.connection = new Connection(config.blockchain.solanaRpcUrl, CONFIRMATION_COMMITMENT);
+    this.networkLabel = this.normalizeNetworkLabel(config.blockchain.network);
+    this.validateConfiguredTreasuryWallet();
   }
 
   private toPublicKey(address: string, fieldLabel: string): PublicKey {
@@ -32,6 +54,165 @@ export class BlockchainService {
         light: '#ffffff',
       },
     });
+  }
+
+  private normalizeNetworkLabel(network: string) {
+    return network.trim().toLowerCase() || 'devnet';
+  }
+
+  private validateConfiguredTreasuryWallet() {
+    if (!config.blockchain.projectTreasuryWallet) {
+      return;
+    }
+
+    this.toPublicKey(config.blockchain.projectTreasuryWallet, 'PROJECT_TREASURY_WALLET');
+  }
+
+  private getMetadataObject(metadata: unknown): TransactionMetadata | null {
+    return metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+      ? (metadata as TransactionMetadata)
+      : null;
+  }
+
+  private getContributorPayoutMetadata(metadata: unknown): ContributorPayoutMetadata | null {
+    const data = this.getMetadataObject(metadata);
+    if (!data || data.type !== 'contributor_payout') {
+      return null;
+    }
+
+    if (
+      !Array.isArray(data.payoutIds) ||
+      typeof data.contributorId !== 'string' ||
+      typeof data.reference !== 'string' ||
+      typeof data.paymentUrl !== 'string' ||
+      typeof data.claimExpiresAt !== 'string' ||
+      typeof data.claimStatus !== 'string'
+    ) {
+      return null;
+    }
+
+    return {
+      type: 'contributor_payout',
+      payoutIds: data.payoutIds.filter((item): item is string => typeof item === 'string'),
+      datasetId: typeof data.datasetId === 'string' ? data.datasetId : null,
+      contributorId: data.contributorId,
+      reference: data.reference,
+      paymentUrl: data.paymentUrl,
+      createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
+      network: typeof data.network === 'string' ? data.network : this.networkLabel,
+      claimExpiresAt: data.claimExpiresAt,
+      claimStatus:
+        data.claimStatus === 'confirmed' ||
+        data.claimStatus === 'failed' ||
+        data.claimStatus === 'expired'
+          ? data.claimStatus
+          : 'awaiting_payment',
+    };
+  }
+
+  private getClaimExpiryDate() {
+    return new Date(Date.now() + CLAIM_EXPIRY_MS);
+  }
+
+  private isClaimExpired(metadata: ContributorPayoutMetadata) {
+    return new Date(metadata.claimExpiresAt).getTime() <= Date.now();
+  }
+
+  private isReferenceNotFoundError(error: unknown) {
+    return error instanceof Error && /not found/i.test(error.message);
+  }
+
+  private isRpcError(error: unknown) {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+
+    return /(rpc|fetch|network|timed out|timeout|503|429|connection)/i.test(error.message);
+  }
+
+  private isInvalidTransferError(error: unknown) {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+
+    return /(recipient|amount|reference|memo|mint|expected|validate)/i.test(error.message);
+  }
+
+  private async updateTransactionState(
+    transactionId: string,
+    status: TransactionStatus,
+    metadata: Prisma.InputJsonValue,
+    errorMessage: string | null,
+    transactionHash?: string
+  ) {
+    return prisma.transaction.update({
+      where: { id: transactionId },
+      data: {
+        status,
+        metadata,
+        errorMessage,
+        transactionHash,
+        completedAt: status === TransactionStatus.COMPLETED || status === TransactionStatus.FAILED ? new Date() : null,
+      },
+    });
+  }
+
+  private async markClaimAsFailed(
+    transactionId: string,
+    metadata: ContributorPayoutMetadata,
+    claimStatus: 'failed' | 'expired',
+    errorMessage: string,
+    transactionHash?: string
+  ) {
+    return this.updateTransactionState(
+      transactionId,
+      TransactionStatus.FAILED,
+      {
+        ...metadata,
+        claimStatus,
+      },
+      errorMessage,
+      transactionHash
+    );
+  }
+
+  private async findActiveContributorClaim(contributorId: string, datasetId?: string) {
+    const transactions = await prisma.transaction.findMany({
+      where: {
+        userId: contributorId,
+        status: TransactionStatus.PENDING,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    for (const transaction of transactions) {
+      const metadata = this.getContributorPayoutMetadata(transaction.metadata);
+      if (!metadata) {
+        continue;
+      }
+
+      if (datasetId && metadata.datasetId !== datasetId) {
+        continue;
+      }
+
+      if (!datasetId && metadata.datasetId) {
+        continue;
+      }
+
+      if (this.isClaimExpired(metadata)) {
+        await this.markClaimAsFailed(
+          transaction.id,
+          metadata,
+          'expired',
+          'Claim request expired before a matching payment was detected.'
+        );
+        continue;
+      }
+
+      return { transaction, metadata };
+    }
+
+    return null;
   }
 
   private async getProjectRecipientAddress(datasetId: string) {
@@ -73,9 +254,9 @@ export class BlockchainService {
     const reference = Keypair.generate().publicKey;
     const amount = new BigNumber(params.amountSOL);
 
-    const url = encodeURL({
+    const url = encodeSolanaPayUrl({
       recipient,
-      amount: amount as any,
+      amount: amount.toString(10),
       reference,
       label: params.label ?? `Annotex - ${dataset.name}`,
       message: params.message ?? `Fund dataset ${dataset.name}`,
@@ -97,7 +278,7 @@ export class BlockchainService {
           datasetId: dataset.id,
           reference: reference.toBase58(),
           paymentUrl,
-          network: 'solana-devnet',
+          network: this.networkLabel,
         },
       },
     });
@@ -109,7 +290,7 @@ export class BlockchainService {
       reference: reference.toBase58(),
       recipient: projectWallet,
       amountSOL: params.amountSOL,
-      network: 'devnet',
+      network: this.networkLabel,
     };
   }
 
@@ -130,6 +311,31 @@ export class BlockchainService {
 
     if (!contributorWalletAddress) {
       throw new AppError('Contributor has not connected a Solana wallet', 400);
+    }
+
+    const reusableClaim = await this.findActiveContributorClaim(params.contributorId, params.datasetId);
+    if (reusableClaim) {
+      logger.info('Reusing active contributor payout claim', {
+        contributorId: params.contributorId,
+        transactionId: reusableClaim.transaction.id,
+        payoutIds: reusableClaim.metadata.payoutIds,
+        reference: reusableClaim.metadata.reference,
+        network: this.networkLabel,
+        rpcUrl: config.blockchain.solanaRpcUrl,
+      });
+
+      return {
+        transactionId: reusableClaim.transaction.id,
+        paymentUrl: reusableClaim.metadata.paymentUrl,
+        qrCode: await this.buildQrCode(reusableClaim.metadata.paymentUrl),
+        reference: reusableClaim.metadata.reference,
+        recipient: contributorWalletAddress,
+        amountSOL: reusableClaim.transaction.amount,
+        payoutCount: reusableClaim.metadata.payoutIds.length,
+        network: this.networkLabel,
+        claimStatus: reusableClaim.metadata.claimStatus,
+        claimExpiresAt: reusableClaim.metadata.claimExpiresAt,
+      };
     }
 
     const where = params.datasetId
@@ -154,9 +360,9 @@ export class BlockchainService {
     const reference = Keypair.generate().publicKey;
     const payoutIds = pendingPayouts.map((payout) => payout.id);
 
-    const url = encodeURL({
+    const url = encodeSolanaPayUrl({
       recipient,
-      amount: new BigNumber(totalAmountSOL) as any,
+      amount: new BigNumber(totalAmountSOL).toString(10),
       reference,
       label: params.label ?? 'Annotex Contributor Payout',
       message: params.message ?? `Payout for ${contributor.firstName} ${contributor.lastName}`,
@@ -165,38 +371,38 @@ export class BlockchainService {
 
     const paymentUrl = url.toString();
     const qrCode = await this.buildQrCode(paymentUrl);
+    const claimExpiresAt = this.getClaimExpiryDate();
 
-    const transaction = await prisma.$transaction(async (tx) => {
-      await tx.payout.updateMany({
-        where: {
-          id: { in: payoutIds },
-          status: 'pending',
-        },
-        data: {
-          status: 'processing',
-        },
-      });
+    logger.info('Creating contributor payout claim', {
+      contributorId: params.contributorId,
+      payoutIds,
+      datasetId: params.datasetId ?? null,
+      reference: reference.toBase58(),
+      network: this.networkLabel,
+      rpcUrl: config.blockchain.solanaRpcUrl,
+    });
 
-      return tx.transaction.create({
-        data: {
-          userId: params.contributorId,
-          amount: totalAmountSOL,
-          status: TransactionStatus.PENDING,
-          toAddress: contributorWalletAddress,
-          fromAddress: config.blockchain.projectTreasuryWallet || undefined,
-          description: `Contributor payout request (${pendingPayouts.length} labels)`,
-          metadata: {
-            type: 'contributor_payout',
-            payoutIds,
-            contributorId: params.contributorId,
-            datasetId: params.datasetId ?? null,
-            reference: reference.toBase58(),
-            paymentUrl,
-            network: 'solana-devnet',
-            createdBy: params.adminUserId,
-          },
+    const transaction = await prisma.transaction.create({
+      data: {
+        userId: params.contributorId,
+        amount: totalAmountSOL,
+        status: TransactionStatus.PENDING,
+        toAddress: contributorWalletAddress,
+        fromAddress: config.blockchain.projectTreasuryWallet || undefined,
+        description: `Contributor payout request (${pendingPayouts.length} labels)`,
+        metadata: {
+          type: 'contributor_payout',
+          payoutIds,
+          contributorId: params.contributorId,
+          datasetId: params.datasetId ?? null,
+          reference: reference.toBase58(),
+          paymentUrl,
+          network: this.networkLabel,
+          createdBy: params.adminUserId,
+          claimStatus: 'awaiting_payment',
+          claimExpiresAt: claimExpiresAt.toISOString(),
         },
-      });
+      },
     });
 
     return {
@@ -207,7 +413,9 @@ export class BlockchainService {
       recipient: contributorWalletAddress,
       amountSOL: totalAmountSOL,
       payoutCount: pendingPayouts.length,
-      network: 'devnet',
+      network: this.networkLabel,
+      claimStatus: 'awaiting_payment',
+      claimExpiresAt: claimExpiresAt.toISOString(),
     };
   }
 
@@ -218,70 +426,236 @@ export class BlockchainService {
       throw new AppError('Transaction not found', 404);
     }
 
-    const metadata =
-      transaction.metadata && typeof transaction.metadata === 'object' && !Array.isArray(transaction.metadata)
-        ? (transaction.metadata as Record<string, unknown>)
-        : null;
+    if (transaction.status === TransactionStatus.COMPLETED) {
+      return {
+        status: 'confirmed',
+        reason: 'already_confirmed',
+        transaction,
+        signature: transaction.transactionHash ?? undefined,
+      };
+    }
+
+    const payoutMetadata = this.getContributorPayoutMetadata(transaction.metadata);
+    if (transaction.status === TransactionStatus.FAILED && payoutMetadata) {
+      return {
+        status: payoutMetadata.claimStatus === 'expired' ? 'expired' : 'failed',
+        reason: payoutMetadata.claimStatus === 'expired' ? 'expired_request' : 'invalid_transfer',
+        transaction,
+        errorMessage: transaction.errorMessage ?? undefined,
+      };
+    }
+
+    const metadata = this.getMetadataObject(transaction.metadata);
 
     if (!metadata || typeof metadata.reference !== 'string') {
       throw new AppError('Transaction does not include a Solana Pay reference', 400);
     }
 
-    try {
-      const recipient = this.toPublicKey(transaction.toAddress, 'Recipient wallet');
-      const reference = this.toPublicKey(metadata.reference, 'Reference');
-      const signatureInfo = await findReference(this.connection, reference, { finality: 'confirmed' });
+    logger.info('Confirming Solana transfer request', {
+      transactionId,
+      contributorId: payoutMetadata?.contributorId ?? transaction.userId,
+      payoutIds: payoutMetadata?.payoutIds ?? [],
+      reference: metadata.reference,
+      network: this.networkLabel,
+      rpcUrl: config.blockchain.solanaRpcUrl,
+    });
 
-      await validateTransfer(
+    const recipient = this.toPublicKey(transaction.toAddress, 'Recipient wallet');
+    const reference = this.toPublicKey(metadata.reference, 'Reference');
+
+    let signature: string | undefined;
+
+    try {
+      const signatureInfo = await findTransferReference(this.connection, reference, { finality: CONFIRMATION_COMMITMENT });
+      signature = signatureInfo.signature;
+    } catch (error) {
+      if (this.isReferenceNotFoundError(error)) {
+        if (payoutMetadata && this.isClaimExpired(payoutMetadata)) {
+          const expiredTransaction = await this.markClaimAsFailed(
+            transaction.id,
+            payoutMetadata,
+            'expired',
+            'Claim request expired before a matching payment was detected.'
+          );
+
+          return {
+            status: 'expired',
+            reason: 'expired_request',
+            transaction: expiredTransaction,
+            errorMessage: expiredTransaction.errorMessage ?? undefined,
+          };
+        }
+
+        return {
+          status: 'pending',
+          reason: 'not_found_yet',
+          transaction,
+        };
+      }
+
+      if (this.isRpcError(error)) {
+        logger.warn('RPC error while locating transfer reference', {
+          transactionId,
+          reference: metadata.reference,
+          error: error instanceof Error ? error.message : String(error),
+        });
+
+        return {
+          status: 'pending',
+          reason: 'rpc_error',
+          transaction,
+        };
+      }
+
+      throw error;
+    }
+
+    const signatureStatuses = await this.connection.getSignatureStatuses([signature], {
+      searchTransactionHistory: true,
+    });
+    const signatureStatus = signatureStatuses.value[0];
+
+    if (!signatureStatus || signatureStatus.confirmationStatus === 'processed') {
+      return {
+        status: 'pending',
+        reason: 'awaiting_confirmation',
+        transaction,
+        signature,
+      };
+    }
+
+    if (signatureStatus.err) {
+      const failedTransaction = payoutMetadata
+        ? await this.markClaimAsFailed(
+            transaction.id,
+            payoutMetadata,
+            'failed',
+            'The Solana transaction was found, but it failed on-chain.',
+            signature
+          )
+          : await this.updateTransactionState(
+              transaction.id,
+              TransactionStatus.FAILED,
+              metadata as Prisma.InputJsonValue,
+              'The Solana transaction was found, but it failed on-chain.',
+              signature
+            );
+
+      return {
+        status: 'failed',
+        reason: 'invalid_transfer',
+        transaction: failedTransaction,
+        signature,
+        errorMessage: failedTransaction.errorMessage ?? undefined,
+      };
+    }
+
+    try {
+      await validateSolTransfer(
         this.connection,
-        signatureInfo.signature,
+        signature,
         {
           recipient,
-          amount: new BigNumber(transaction.amount) as any,
+          amount: new BigNumber(transaction.amount).toString(10),
           reference,
         },
         {
-          commitment: 'confirmed',
+          commitment: CONFIRMATION_COMMITMENT,
         }
       );
+    } catch (error) {
+      if (this.isRpcError(error)) {
+        logger.warn('RPC error while validating transfer', {
+          transactionId,
+          signature,
+          error: error instanceof Error ? error.message : String(error),
+        });
 
-      const completed = await prisma.transaction.update({
+        return {
+          status: 'pending',
+          reason: 'rpc_error',
+          transaction,
+          signature,
+        };
+      }
+
+      if (this.isInvalidTransferError(error)) {
+        const failedTransaction = payoutMetadata
+          ? await this.markClaimAsFailed(
+              transaction.id,
+              payoutMetadata,
+              'failed',
+              error instanceof Error ? error.message : 'The transfer did not match the requested recipient, amount, or reference.',
+              signature
+            )
+          : await this.updateTransactionState(
+              transaction.id,
+              TransactionStatus.FAILED,
+              metadata as Prisma.InputJsonValue,
+              error instanceof Error ? error.message : 'The transfer did not match the requested recipient, amount, or reference.',
+              signature
+            );
+
+        return {
+          status: 'failed',
+          reason: 'invalid_transfer',
+          transaction: failedTransaction,
+          signature,
+          errorMessage: failedTransaction.errorMessage ?? undefined,
+        };
+      }
+
+      throw error;
+    }
+
+    const completed = await prisma.$transaction(async (tx) => {
+      if (payoutMetadata?.payoutIds.length) {
+        await tx.payout.updateMany({
+          where: {
+            id: { in: payoutMetadata.payoutIds },
+            status: 'pending',
+          },
+          data: {
+            status: 'processing',
+          },
+        });
+
+        await tx.payout.updateMany({
+          where: {
+            id: { in: payoutMetadata.payoutIds },
+            status: 'processing',
+          },
+          data: {
+            status: 'completed',
+            txHash: signature,
+            processedAt: new Date(),
+          },
+        });
+      }
+
+      return tx.transaction.update({
         where: { id: transaction.id },
         data: {
           status: TransactionStatus.COMPLETED,
-          transactionHash: signatureInfo.signature,
+          transactionHash: signature,
           completedAt: new Date(),
           errorMessage: null,
+          metadata: payoutMetadata
+            ? {
+                ...payoutMetadata,
+                claimStatus: 'confirmed',
+              } satisfies Prisma.InputJsonValue
+            : (metadata as Prisma.InputJsonValue),
         },
       });
+    });
 
-      if (metadata.type === 'contributor_payout' && Array.isArray(metadata.payoutIds)) {
-        const payoutIds = metadata.payoutIds.filter((item): item is string => typeof item === 'string');
-        if (payoutIds.length > 0) {
-          await prisma.payout.updateMany({
-            where: { id: { in: payoutIds } },
-            data: {
-              status: 'completed',
-              txHash: signatureInfo.signature,
-              processedAt: new Date(),
-            },
-          });
-        }
-      }
-
-      return {
-        status: 'confirmed',
-        transaction: completed,
-        signature: signatureInfo.signature,
-      };
-    } catch (error) {
-      logger.info(`Transfer not confirmed yet for transaction ${transactionId}`);
-
-      return {
-        status: 'pending',
-        transaction,
-      };
-    }
+    return {
+      status: 'confirmed',
+      reason: 'confirmed',
+      transaction: completed,
+      signature,
+    };
   }
 
   /**
@@ -328,9 +702,9 @@ export class BlockchainService {
     }
 
     const reference = Keypair.generate().publicKey;
-    const url = encodeURL({
+    const url = encodeSolanaPayUrl({
       recipient: this.toPublicKey(contributor.walletAddress, 'Contributor wallet'),
-      amount: new BigNumber(amount) as any,
+      amount: new BigNumber(amount).toString(10),
       reference,
       label: 'Annotex Contributor Payout',
       message: `Manual payout for ${contributor.firstName} ${contributor.lastName}`,
@@ -349,7 +723,7 @@ export class BlockchainService {
           type: 'manual_contributor_payout',
           reference: reference.toBase58(),
           paymentUrl: url.toString(),
-          network: 'solana-devnet',
+          network: this.networkLabel,
         },
       },
     });

@@ -330,6 +330,55 @@ export class DatasetService {
   }
 
   /**
+   * Update payout configuration before task publication.
+   */
+  async updateDatasetPayoutConfig(
+    datasetId: string,
+    actor: { id: string; role: string },
+    updates: {
+      totalRewardSOL?: number;
+      maxLabelsPerRecord?: number;
+      consensusThreshold?: number;
+    }
+  ) {
+    const dataset = await prisma.dataset.findUnique({ where: { id: datasetId } });
+
+    if (!dataset) {
+      throw new AppError('Dataset not found', 404);
+    }
+
+    const canManage = actor.role === 'admin' || dataset.createdById === actor.id;
+    if (!canManage) {
+      throw new AppError('You are not allowed to update this dataset', 403);
+    }
+
+    const existingTasks = await prisma.task.count({ where: { datasetId } });
+    if (existingTasks > 0) {
+      throw new AppError('Cannot change payout settings after dataset is published', 400);
+    }
+
+    const totalRewardSOL = updates.totalRewardSOL ?? dataset.totalRewardSOL;
+    const rewardPerRecord = dataset.totalRecords > 0 ? totalRewardSOL / dataset.totalRecords : 0;
+
+    const updatedDataset = await prisma.dataset.update({
+      where: { id: datasetId },
+      data: {
+        totalRewardSOL,
+        rewardPerRecord,
+        maxLabelsPerRecord: updates.maxLabelsPerRecord ?? dataset.maxLabelsPerRecord,
+        consensusThreshold: updates.consensusThreshold ?? dataset.consensusThreshold,
+      },
+      include: {
+        createdBy: true,
+      },
+    });
+
+    logger.info(`Dataset payout config updated: ${datasetId} by user ${actor.id}`);
+
+    return updatedDataset;
+  }
+
+  /**
    * Publish dataset and create tasks from records.
    */
   async publishDataset(datasetId: string, actorId: string, batchSize: number = 100) {
