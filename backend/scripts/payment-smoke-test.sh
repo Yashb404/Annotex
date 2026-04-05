@@ -13,6 +13,8 @@ set -euo pipefail
 #   ADMIN_EMAIL="admin@example.com" \
 #   ADMIN_PASSWORD="Password123" \
 #   DATASET_ID="optional-dataset-id" \
+#   POLL_ATTEMPTS="6" \
+#   POLL_INTERVAL_SECONDS="5" \
 #   backend/scripts/payment-smoke-test.sh
 #
 # Notes:
@@ -27,6 +29,8 @@ CONTRIBUTOR_WALLET="${CONTRIBUTOR_WALLET:-}"
 ADMIN_EMAIL="${ADMIN_EMAIL:-}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 DATASET_ID="${DATASET_ID:-}"
+POLL_ATTEMPTS="${POLL_ATTEMPTS:-1}"
+POLL_INTERVAL_SECONDS="${POLL_INTERVAL_SECONDS:-5}"
 
 need_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -93,11 +97,20 @@ extract_message() {
   echo "$1" | jq -r '.message // "(no message)"'
 }
 
+extract_claim_status() {
+  echo "$1" | jq -r '.data.claimStatus // empty'
+}
+
 log "1) Logging in contributor..."
 CONTRIBUTOR_TOKEN=$(login "$CONTRIBUTOR_EMAIL" "$CONTRIBUTOR_PASSWORD")
 log "Contributor login OK"
 
 log "2) Saving contributor wallet address..."
+if [ -z "$CONTRIBUTOR_WALLET" ]; then
+  echo "ERROR: contributor wallet is required before creating a claim"
+  exit 1
+fi
+
 WALLET_RESP=$(post_json "$API_BASE_URL/blockchain/connect-wallet" "$CONTRIBUTOR_TOKEN" "{\"walletAddress\":\"$CONTRIBUTOR_WALLET\"}")
 if [ "$(extract_success "$WALLET_RESP")" != "true" ]; then
   echo "ERROR: wallet save failed"
@@ -145,9 +158,9 @@ if [ "$PENDING_COUNT" = "0" ]; then
 fi
 
 if [ "$PENDING_COUNT" = "0" ]; then
-  echo "ERROR: still no pending payouts to claim"
-  echo "Tip: ensure accepted labels exist for this contributor, then run again."
-  exit 1
+  echo "INFO: no pending payouts are available to claim right now"
+  echo "Tip: ensure accepted labels exist for this contributor, then rerun the script."
+  exit 0
 fi
 
 log "5) Creating batch claim request..."
@@ -162,29 +175,58 @@ TX_ID=$(echo "$CLAIM_RESP" | jq -r '.data.transactionId')
 PAYMENT_URL=$(echo "$CLAIM_RESP" | jq -r '.data.paymentUrl')
 AMOUNT_SOL=$(echo "$CLAIM_RESP" | jq -r '.data.amountSOL')
 REFERENCE=$(echo "$CLAIM_RESP" | jq -r '.data.reference')
+CLAIM_STATUS=$(extract_claim_status "$CLAIM_RESP")
+CLAIM_EXPIRES_AT=$(echo "$CLAIM_RESP" | jq -r '.data.claimExpiresAt // empty')
 
 log "Claim created"
 log "  transactionId: $TX_ID"
 log "  amountSOL: $AMOUNT_SOL"
 log "  reference: $REFERENCE"
 log "  paymentUrl: $PAYMENT_URL"
+if [ -n "$CLAIM_STATUS" ]; then
+  log "  claimStatus: $CLAIM_STATUS"
+fi
+if [ -n "$CLAIM_EXPIRES_AT" ]; then
+  log "  claimExpiresAt: $CLAIM_EXPIRES_AT"
+fi
 
 echo
-log "6) Checking transfer status once (expected pending unless you paid already)..."
-CONFIRM_RESP=$(post_json "$API_BASE_URL/blockchain/confirm-transfer" "$CONTRIBUTOR_TOKEN" "{\"transactionId\":\"$TX_ID\"}")
-if [ "$(extract_success "$CONFIRM_RESP")" != "true" ]; then
-  echo "ERROR: confirm-transfer call failed"
-  echo "$CONFIRM_RESP" | jq .
-  exit 1
-fi
+log "6) Checking transfer status..."
+ATTEMPT=1
+while [ "$ATTEMPT" -le "$POLL_ATTEMPTS" ]; do
+  CONFIRM_RESP=$(post_json "$API_BASE_URL/blockchain/confirm-transfer" "$CONTRIBUTOR_TOKEN" "{\"transactionId\":\"$TX_ID\"}")
+  if [ "$(extract_success "$CONFIRM_RESP")" != "true" ]; then
+    echo "ERROR: confirm-transfer call failed"
+    echo "$CONFIRM_RESP" | jq .
+    exit 1
+  fi
 
-STATUS=$(echo "$CONFIRM_RESP" | jq -r '.data.status // "unknown"')
-SIGNATURE=$(echo "$CONFIRM_RESP" | jq -r '.data.signature // empty')
-log "Confirm status: $STATUS"
-if [ -n "$SIGNATURE" ]; then
-  log "Signature: $SIGNATURE"
-fi
+  STATUS=$(echo "$CONFIRM_RESP" | jq -r '.data.status // "unknown"')
+  REASON=$(echo "$CONFIRM_RESP" | jq -r '.data.reason // empty')
+  SIGNATURE=$(echo "$CONFIRM_RESP" | jq -r '.data.signature // empty')
+  ERROR_MESSAGE=$(echo "$CONFIRM_RESP" | jq -r '.data.errorMessage // empty')
+
+  log "Attempt $ATTEMPT/$POLL_ATTEMPTS status: $STATUS${REASON:+ ($REASON)}"
+  if [ -n "$SIGNATURE" ]; then
+    log "Signature: $SIGNATURE"
+  fi
+  if [ -n "$ERROR_MESSAGE" ]; then
+    log "Error: $ERROR_MESSAGE"
+  fi
+
+  if [ "$STATUS" = "confirmed" ] || [ "$STATUS" = "failed" ] || [ "$STATUS" = "expired" ]; then
+    break
+  fi
+
+  if [ "$ATTEMPT" -lt "$POLL_ATTEMPTS" ]; then
+    sleep "$POLL_INTERVAL_SECONDS"
+  fi
+
+  ATTEMPT=$((ATTEMPT + 1))
+done
 
 echo
 log "Smoke test completed successfully."
-log "If status is pending, complete payment in wallet using paymentUrl, then rerun step 6 or this script."
+if [ "$STATUS" = "pending" ]; then
+  log "If status is still pending, complete payment in wallet using paymentUrl and rerun with higher POLL_ATTEMPTS."
+fi

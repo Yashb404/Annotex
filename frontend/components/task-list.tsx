@@ -83,7 +83,7 @@ export function TaskList({
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
             {/* Status Filter */}
             <select
-              className="w-full sm:w-[200px] rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="w-full sm:w-50 rounded-md border border-gray-300 px-3 py-2 text-sm"
               value={selectedStatus || 'all'}
               onChange={(event) => handleStatusChange(event.target.value)}
             >
@@ -97,7 +97,7 @@ export function TaskList({
 
             {/* Sort By */}
             <select
-              className="w-full sm:w-[200px] rounded-md border border-gray-300 px-3 py-2 text-sm"
+              className="w-full sm:w-50 rounded-md border border-gray-300 px-3 py-2 text-sm"
               value={sortBy}
               onChange={(event) => handleSortChange(event.target.value)}
             >

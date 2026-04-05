@@ -76,7 +76,7 @@ export function SubmissionFeedback({
 
   return (
     <div className={`flex items-start gap-4 p-4 rounded-lg border ${config.bg} ${config.border}`}>
-      <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${config.iconColor}`} />
+      <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${config.iconColor}`} />
       <div className="flex-1 min-w-0">
         <p className={`font-semibold text-sm ${config.title}`}>{title}</p>
         <p className={`text-sm mt-1 ${config.message}`}>{message}</p>
@@ -94,7 +94,7 @@ export function SubmissionFeedback({
       {onDismiss && (
         <button
           onClick={onDismiss}
-          className="flex-shrink-0 text-gray-400 hover:text-gray-600"
+          className="shrink-0 text-gray-400 hover:text-gray-600"
         >
           <span className="sr-only">Dismiss</span>
           <svg
@@ -216,7 +216,7 @@ interface ValidationErrorProps {
 export function ValidationError({ fieldName, errorMessage }: ValidationErrorProps) {
   return (
     <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded">
-      <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />
+      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
       <div>
         <p className="font-semibold text-sm text-red-900">{fieldName}</p>
         <p className="text-sm text-red-700">{errorMessage}</p>

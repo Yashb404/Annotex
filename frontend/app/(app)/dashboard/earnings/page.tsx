@@ -26,7 +26,17 @@ type Transaction = {
   amount: number;
   status: string;
   transactionHash?: string | null;
+  errorMessage?: string | null;
   createdAt: string;
+  metadata?: {
+    type?: string;
+    reference?: string;
+    paymentUrl?: string;
+    network?: string;
+    claimStatus?: string;
+    claimExpiresAt?: string;
+    payoutIds?: string[];
+  } | null;
 };
 
 type PaymentRequest = {
@@ -38,7 +48,38 @@ type PaymentRequest = {
   amountSOL: number;
   payoutCount?: number;
   network: string;
+  claimStatus?: string;
+  claimExpiresAt?: string;
 };
+
+type ConfirmResult = {
+  status: string;
+  reason?: string;
+  signature?: string;
+  errorMessage?: string;
+};
+
+const POLL_DELAYS_MS = [2000, 4000, 7000, 10000];
+
+function getClaimTone(status?: string) {
+  switch (status) {
+    case "confirmed":
+      return "text-green-700";
+    case "failed":
+    case "expired":
+      return "text-red-700";
+    default:
+      return "text-amber-700";
+  }
+}
+
+function getClaimLabel(status?: string, reason?: string) {
+  if (status === "confirmed") return "Confirmed";
+  if (status === "failed") return "Failed";
+  if (status === "expired") return "Expired";
+  if (reason === "awaiting_confirmation") return "Awaiting confirmation";
+  return "Awaiting payment";
+}
 
 export default function EarningsPage() {
   const { user, accessToken } = useAuth();
@@ -48,6 +89,8 @@ export default function EarningsPage() {
   const [walletAddress, setWalletAddress] = useState(user?.walletAddress ?? "");
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [claimReason, setClaimReason] = useState<string | undefined>(undefined);
+  const [pollAttempt, setPollAttempt] = useState(0);
 
   const request = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     const session = await getSession();
@@ -103,6 +146,7 @@ export default function EarningsPage() {
   const claimBatchPayout = async () => {
     setLoading(true);
     setFeedback("");
+    setClaimReason(undefined);
 
     try {
       const data = await request<PaymentRequest>("/payouts/claim", {
@@ -111,34 +155,69 @@ export default function EarningsPage() {
       });
 
       setClaimRequest(data);
-      setFeedback("Batch claim created. Use the payment URL/QR to complete payout, then verify status.");
+      setPollAttempt(0);
+      setFeedback("Claim ready. Complete the Solana payment from your wallet, then we’ll keep checking for confirmation.");
       await loadData(false);
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Failed to create batch claim");
+      const message = error instanceof Error ? error.message : "Failed to create batch claim";
+      if (/wallet/i.test(message)) {
+        setFeedback("Connect your Solana wallet first, then create the payout claim again.");
+      } else if (/No pending contributor earnings/i.test(message)) {
+        setFeedback("You do not have claimable earnings yet. Once more accepted labels are converted into payouts, they will appear here.");
+      } else {
+        setFeedback(message);
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const checkClaimStatus = async () => {
+  const checkClaimStatus = async (options?: { silentPending?: boolean }) => {
     if (!claimRequest?.transactionId) {
       return;
     }
 
     setLoading(true);
-    setFeedback("");
+    if (!options?.silentPending) {
+      setFeedback("");
+    }
 
     try {
-      const result = await request<{ status: string; signature?: string }>("/blockchain/confirm-transfer", {
+      const result = await request<ConfirmResult>("/blockchain/confirm-transfer", {
         method: "POST",
         body: JSON.stringify({ transactionId: claimRequest.transactionId }),
       });
 
+      setClaimReason(result.reason);
+      setClaimRequest((current) =>
+        current
+          ? {
+              ...current,
+              claimStatus: result.status,
+            }
+          : current,
+      );
+
       if (result.status === "confirmed") {
+        setPollAttempt(0);
         setFeedback("Payment confirmed on-chain. Earnings updated.");
         await loadData(false);
+      } else if (result.status === "failed") {
+        setPollAttempt(0);
+        setFeedback(result.errorMessage || "The transfer was found but did not match the expected payout details.");
+        await loadData(false);
+      } else if (result.status === "expired") {
+        setPollAttempt(0);
+        setFeedback(result.errorMessage || "This claim expired before a matching payment was detected. Create a new claim to try again.");
+        await loadData(false);
       } else {
-        setFeedback("Payment not confirmed yet. Try again after the transfer is completed.");
+        if (!options?.silentPending) {
+          setFeedback(
+            result.reason === "awaiting_confirmation"
+              ? "Payment was found and is still confirming on-chain. We’ll keep checking."
+              : "Waiting for a matching payment on-chain. Complete the wallet transfer and try again.",
+          );
+        }
       }
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to check claim status");
@@ -179,6 +258,25 @@ export default function EarningsPage() {
     setWalletAddress(user?.walletAddress ?? "");
   }, [user?.walletAddress]);
 
+  useEffect(() => {
+    if (!claimRequest?.transactionId || claimRequest.claimStatus === "confirmed" || claimRequest.claimStatus === "failed" || claimRequest.claimStatus === "expired") {
+      return;
+    }
+
+    if (pollAttempt >= POLL_DELAYS_MS.length) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      void checkClaimStatus({ silentPending: true });
+      setPollAttempt((attempt) => attempt + 1);
+    }, POLL_DELAYS_MS[pollAttempt]);
+
+    return () => window.clearTimeout(timeout);
+  }, [claimRequest?.transactionId, claimRequest?.claimStatus, pollAttempt]);
+
+  const contributorClaimTransactions = transactions.filter((tx) => tx.metadata?.type === "contributor_payout");
+
   if (user?.role !== "contributor") {
     return <article className="card rounded-[1.75rem] p-6 text-sm text-red-700">This page is only available for contributors.</article>;
   }
@@ -208,9 +306,24 @@ export default function EarningsPage() {
           <p className="mt-2 text-3xl font-bold">{pending?.totalPendingSOL ?? 0} SOL</p>
           <p className="mt-1 text-sm text-muted">Across {pending?.totalPendingCount ?? 0} payout items</p>
 
-          <button className="btn-primary mt-4" disabled={loading} onClick={() => void claimBatchPayout()} type="button">
+          <button
+            className="btn-primary mt-4"
+            disabled={loading || !walletAddress.trim() || !pending?.totalPendingCount}
+            onClick={() => void claimBatchPayout()}
+            type="button"
+          >
             Claim all pending in batch
           </button>
+
+          {!walletAddress.trim() ? (
+            <p className="mt-3 text-sm text-amber-700">Save a Solana wallet address below before creating a claim.</p>
+          ) : null}
+
+          {pending?.totalPendingCount === 0 ? (
+            <p className="mt-3 text-sm text-muted">
+              No payout is stuck right now. This usually means accepted labels have not been converted into claimable earnings yet.
+            </p>
+          ) : null}
 
           <div className="mt-4 space-y-2 max-h-56 overflow-y-auto">
             {pending?.payouts?.map((payout) => (
@@ -224,16 +337,20 @@ export default function EarningsPage() {
         </article>
 
         <article className="card rounded-[1.75rem] p-6">
-          <h2 className="font-semibold">Recent transactions</h2>
+          <h2 className="font-semibold">Recent claim requests</h2>
           <div className="mt-3 space-y-2 max-h-64 overflow-y-auto">
-            {transactions.map((tx) => (
+            {contributorClaimTransactions.map((tx) => (
               <div key={tx.id} className="rounded-lg border border-black/10 bg-white/60 p-3 text-sm">
-                <p className="font-medium">{tx.status}</p>
+                <p className={`font-medium ${getClaimTone(tx.metadata?.claimStatus ?? tx.status)}`}>
+                  {getClaimLabel(tx.metadata?.claimStatus ?? tx.status)}
+                </p>
                 <p className="text-muted">{tx.amount} SOL</p>
+                <p className="text-xs text-muted">Network: {tx.metadata?.network ?? "unknown"}</p>
                 <p className="text-xs text-muted">{new Date(tx.createdAt).toLocaleString()}</p>
+                {tx.errorMessage ? <p className="mt-1 text-xs text-red-700">{tx.errorMessage}</p> : null}
               </div>
             ))}
-            {!transactions.length ? <p className="text-sm text-muted">No transactions yet.</p> : null}
+            {!contributorClaimTransactions.length ? <p className="text-sm text-muted">No payout claim requests yet.</p> : null}
           </div>
         </article>
       </div>
@@ -258,6 +375,12 @@ export default function EarningsPage() {
         <article className="card rounded-[1.75rem] p-6">
           <h2 className="font-semibold">Current claim request</h2>
           <p className="mt-2 text-sm text-muted">Amount: {claimRequest.amountSOL} SOL | Network: {claimRequest.network}</p>
+          <p className={`mt-1 text-sm font-medium ${getClaimTone(claimRequest.claimStatus)}`}>
+            Status: {getClaimLabel(claimRequest.claimStatus, claimReason)}
+          </p>
+          {claimRequest.claimExpiresAt ? (
+            <p className="text-xs text-muted">Expires: {new Date(claimRequest.claimExpiresAt).toLocaleString()}</p>
+          ) : null}
           <p className="text-xs text-muted">Reference: {claimRequest.reference}</p>
           <a className="mt-2 block break-all text-xs underline" href={claimRequest.paymentUrl}>
             {claimRequest.paymentUrl}

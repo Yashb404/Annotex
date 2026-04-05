@@ -86,10 +86,16 @@ export class BlockchainController {
     }
 
     const result = await this.blockchainService.confirmTransferRequest(transactionId);
+    const messageByStatus: Record<string, string> = {
+      confirmed: 'Payment confirmed',
+      failed: 'Payment failed validation',
+      expired: 'Payment request expired',
+      pending: 'Payment not confirmed yet',
+    };
 
     const response: ApiResponse = {
       success: true,
-      message: result.status === 'confirmed' ? 'Payment confirmed' : 'Payment not confirmed yet',
+      message: messageByStatus[result.status] ?? 'Transfer status retrieved',
       data: result,
       timestamp: new Date().toISOString(),
     };
