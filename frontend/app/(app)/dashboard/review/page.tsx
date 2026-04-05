@@ -74,8 +74,10 @@ export default function ReviewPage() {
     setFeedback("");
 
     try {
-      const tasksPayload = await request<{ tasks: Task[]; pagination: { total: number } }>("/tasks?limit=100&status=in_progress");
-      const reviewableTasks = tasksPayload.tasks.filter((task) => task.submittedLabels > 0);
+      const tasksPayload = await request<{ tasks: Task[]; pagination: { total: number } }>("/tasks?limit=100");
+      const reviewableTasks = tasksPayload.tasks.filter(
+        (task) => task.submittedLabels > 0 && task.status !== "rejected"
+      );
       setTasks(reviewableTasks);
 
       const nextLabelsByTask: Record<string, Label[]> = {};
