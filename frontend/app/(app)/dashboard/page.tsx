@@ -165,6 +165,13 @@ export default function DashboardPage() {
     }
   };
 
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
+
   const fetchTasks = async () => {
     await withFeedback(async () => {
       const data = await request<{ tasks: Task[] }>("/tasks?limit=25");
@@ -194,40 +201,52 @@ export default function DashboardPage() {
 
   const submitLabel = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, submitLabel: true }));
 
     if (!selectedTaskId || !labelValue.trim()) {
       setFeedback("Select a task and enter a label value.");
+      setActionLoading((prev) => ({ ...prev, submitLabel: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/labels", {
-        method: "POST",
-        body: JSON.stringify({
-          taskId: selectedTaskId,
-          value: labelValue.trim(),
-          confidence: 1,
-        }),
-      });
-      setLabelValue("");
-      await fetchTasks();
-    }, "Label submitted.");
+    try {
+      await withFeedback(async () => {
+        await request("/labels", {
+          method: "POST",
+          body: JSON.stringify({
+            taskId: selectedTaskId,
+            value: labelValue.trim(),
+            confidence: 1,
+          }),
+        });
+        setLabelValue("");
+        await fetchTasks();
+      }, "Label submitted.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, submitLabel: false }));
+    }
   };
 
   const connectWallet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, saveWallet: true }));
 
     if (!walletAddress.trim()) {
       setFeedback("Enter a wallet address.");
+      setActionLoading((prev) => ({ ...prev, saveWallet: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/blockchain/connect-wallet", {
-        method: "POST",
-        body: JSON.stringify({ walletAddress: walletAddress.trim() }),
-      });
-    }, "Wallet connected.");
+    try {
+      await withFeedback(async () => {
+        await request("/blockchain/connect-wallet", {
+          method: "POST",
+          body: JSON.stringify({ walletAddress: walletAddress.trim() }),
+        });
+      }, "Wallet connected.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, saveWallet: false }));
+    }
   };
 
   const fetchUserPerformance = async () => {
@@ -277,25 +296,31 @@ export default function DashboardPage() {
 
   const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, generateFundingQr: true }));
 
     if (!fundingDatasetId.trim() || !fundingAmount.trim()) {
       setFeedback("Enter dataset id and funding amount.");
+      setActionLoading((prev) => ({ ...prev, generateFundingQr: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      const data = await request<PaymentRequest>("/blockchain/project-funding-request", {
-        method: "POST",
-        body: JSON.stringify({
-          datasetId: fundingDatasetId.trim(),
-          amountSOL: Number(fundingAmount),
-          label: "Annotex Project Funding",
-          message: "Fund dataset rewards on Solana devnet",
-        }),
-      });
+    try {
+      await withFeedback(async () => {
+        const data = await request<PaymentRequest>("/blockchain/project-funding-request", {
+          method: "POST",
+          body: JSON.stringify({
+            datasetId: fundingDatasetId.trim(),
+            amountSOL: Number(fundingAmount),
+            label: "Annotex Project Funding",
+            message: "Fund dataset rewards on Solana devnet",
+          }),
+        });
 
-      setLatestPaymentRequest(data);
-    }, "Funding request generated. Scan QR in a Solana wallet on devnet.");
+        setLatestPaymentRequest(data);
+      }, "Funding request generated. Scan QR in a Solana wallet on devnet.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, generateFundingQr: false }));
+    }
   };
 
   const confirmTransfer = async (transactionId: string) => {
@@ -313,26 +338,32 @@ export default function DashboardPage() {
 
   const createTask = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, createTask: true }));
 
     if (!newTaskTitle.trim() || !newTaskDescription.trim() || !newTaskReward.trim()) {
       setFeedback("Fill in all task fields.");
+      setActionLoading((prev) => ({ ...prev, createTask: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      await request("/tasks", {
-        method: "POST",
-        body: JSON.stringify({
-          title: newTaskTitle.trim(),
-          description: newTaskDescription.trim(),
-          reward: parseFloat(newTaskReward),
-        }),
-      });
-      setNewTaskTitle("");
-      setNewTaskDescription("");
-      setNewTaskReward("");
-      await fetchTasks();
-    }, "Task created successfully.");
+    try {
+      await withFeedback(async () => {
+        await request("/tasks", {
+          method: "POST",
+          body: JSON.stringify({
+            title: newTaskTitle.trim(),
+            description: newTaskDescription.trim(),
+            reward: parseFloat(newTaskReward),
+          }),
+        });
+        setNewTaskTitle("");
+        setNewTaskDescription("");
+        setNewTaskReward("");
+        await fetchTasks();
+      }, "Task created successfully.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, createTask: false }));
+    }
   };
 
   const approveLabel = async (labelId: string) => {
@@ -354,20 +385,26 @@ export default function DashboardPage() {
 
   const triggerPayout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setActionLoading((prev) => ({ ...prev, generatePayoutQr: true }));
 
     if (!payoutUserId.trim()) {
       setFeedback("Enter a contributor user id for payout.");
+      setActionLoading((prev) => ({ ...prev, generatePayoutQr: false }));
       return;
     }
 
-    await withFeedback(async () => {
-      const data = await request<PaymentRequest>("/payouts/trigger", {
-        method: "POST",
-        body: JSON.stringify({ userId: payoutUserId.trim() }),
-      });
+    try {
+      await withFeedback(async () => {
+        const data = await request<PaymentRequest>("/payouts/trigger", {
+          method: "POST",
+          body: JSON.stringify({ userId: payoutUserId.trim() }),
+        });
 
-      setLatestPaymentRequest(data);
-    }, "Payout request generated. Use admin wallet on devnet to complete payment.");
+        setLatestPaymentRequest(data);
+      }, "Payout request generated. Use admin wallet on devnet to complete payment.");
+    } finally {
+      setActionLoading((prev) => ({ ...prev, generatePayoutQr: false }));
+    }
   };
 
   useEffect(() => {
@@ -510,8 +547,12 @@ export default function DashboardPage() {
                   step="0.01"
                   value={newTaskReward}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Create Task
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.createTask}
+                  type="submit"
+                >
+                  {actionLoading.createTask ? renderLoadingLabel("Creating...") : "Create Task"}
                 </button>
               </form>
             </article>
@@ -584,11 +625,11 @@ export default function DashboardPage() {
                     </div>
                     <button
                       className="rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={!canCallApi || isBusy}
-                      onClick={() => deleteDataset(dataset)}
+                      disabled={!canCallApi || isBusy || actionLoading[`delete-dataset-${dataset.id}`]}
+                      onClick={() => void runWithActionLoader(`delete-dataset-${dataset.id}`, async () => deleteDataset(dataset))}
                       type="button"
                     >
-                      Delete
+                      {actionLoading[`delete-dataset-${dataset.id}`] ? renderLoadingLabel("Deleting...") : "Delete"}
                     </button>
                   </div>
                 </div>
@@ -620,8 +661,12 @@ export default function DashboardPage() {
                   type="number"
                   value={fundingAmount}
                 />
-                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Generate funding QR
+                <button
+                  className="btn-secondary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.generateFundingQr}
+                  type="submit"
+                >
+                  {actionLoading.generateFundingQr ? renderLoadingLabel("Generating...") : "Generate funding QR"}
                 </button>
               </form>
 
@@ -633,8 +678,12 @@ export default function DashboardPage() {
                   placeholder="Contributor user ID"
                   value={payoutUserId}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Generate payout QR
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.generatePayoutQr}
+                  type="submit"
+                >
+                  {actionLoading.generatePayoutQr ? renderLoadingLabel("Generating...") : "Generate payout QR"}
                 </button>
               </form>
             </div>
@@ -651,11 +700,11 @@ export default function DashboardPage() {
                 <img alt="Solana payment QR" className="mt-3 h-44 w-44 rounded-lg border border-black/10" src={latestPaymentRequest.qrCode} />
                 <button
                   className="btn-secondary mt-3"
-                  disabled={!canCallApi || isBusy}
-                  onClick={() => confirmTransfer(latestPaymentRequest.transactionId)}
+                  disabled={!canCallApi || isBusy || actionLoading.confirmPayment}
+                  onClick={() => void runWithActionLoader("confirmPayment", async () => confirmTransfer(latestPaymentRequest.transactionId))}
                   type="button"
                 >
-                  Confirm on-chain payment
+                  {actionLoading.confirmPayment ? renderLoadingLabel("Confirming...") : "Confirm on-chain payment"}
                 </button>
               </div>
             ) : null}
@@ -726,19 +775,19 @@ export default function DashboardPage() {
                       <div className="flex flex-col gap-2">
                         <button
                           className="btn-primary px-3 py-1 text-sm"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => approveLabel(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`approve-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`approve-${task.id}`, async () => approveLabel(task.id))}
                           type="button"
                         >
-                          Approve
+                          {actionLoading[`approve-${task.id}`] ? renderLoadingLabel("Approving...") : "Approve"}
                         </button>
                         <button
                           className="btn-secondary px-3 py-1 text-sm"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => rejectLabel(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`reject-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`reject-${task.id}`, async () => rejectLabel(task.id))}
                           type="button"
                         >
-                          Reject
+                          {actionLoading[`reject-${task.id}`] ? renderLoadingLabel("Rejecting...") : "Reject"}
                         </button>
                       </div>
                     </div>
@@ -874,11 +923,11 @@ export default function DashboardPage() {
                         </button>
                         <button
                           className="btn-primary whitespace-nowrap"
-                          disabled={!canCallApi || isBusy}
-                          onClick={() => assignTask(task.id)}
+                          disabled={!canCallApi || isBusy || actionLoading[`join-${task.id}`]}
+                          onClick={() => void runWithActionLoader(`join-${task.id}`, async () => assignTask(task.id))}
                           type="button"
                         >
-                          Join
+                          {actionLoading[`join-${task.id}`] ? renderLoadingLabel("Joining...") : "Join"}
                         </button>
                       </div>
                     </div>
@@ -913,8 +962,12 @@ export default function DashboardPage() {
                   placeholder="Enter your label value"
                   value={labelValue}
                 />
-                <button className="btn-primary w-full" disabled={!canCallApi || isBusy || !selectedTaskId} type="submit">
-                  Submit label
+                <button
+                  className="btn-primary w-full"
+                  disabled={!canCallApi || isBusy || !selectedTaskId || actionLoading.submitLabel}
+                  type="submit"
+                >
+                  {actionLoading.submitLabel ? renderLoadingLabel("Submitting...") : "Submit label"}
                 </button>
               </form>
 
@@ -928,8 +981,12 @@ export default function DashboardPage() {
                   placeholder="Solana wallet address (base58)"
                   value={walletAddress}
                 />
-                <button className="btn-secondary w-full" disabled={!canCallApi || isBusy} type="submit">
-                  Save address
+                <button
+                  className="btn-secondary w-full"
+                  disabled={!canCallApi || isBusy || actionLoading.saveWallet}
+                  type="submit"
+                >
+                  {actionLoading.saveWallet ? renderLoadingLabel("Saving...") : "Save address"}
                 </button>
               </form>
             </article>

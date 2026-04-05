@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getSession } from "next-auth/react";
 
 import { useAuth } from "@/components/providers/auth-provider";
@@ -31,7 +32,15 @@ export default function PayoutsPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [requestData, setRequestData] = useState<PaymentRequest | null>(null);
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState("");
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     const session = await getSession();
@@ -79,6 +88,7 @@ export default function PayoutsPage() {
   }, [user?.role]);
 
   const calculatePayouts = async () => {
+    setActionLoading((prev) => ({ ...prev, calculatePayouts: true }));
     setLoading(true);
     setFeedback("");
     try {
@@ -90,6 +100,7 @@ export default function PayoutsPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to calculate payouts");
     } finally {
+      setActionLoading((prev) => ({ ...prev, calculatePayouts: false }));
       setLoading(false);
     }
   };
@@ -102,6 +113,7 @@ export default function PayoutsPage() {
       return;
     }
 
+    setActionLoading((prev) => ({ ...prev, triggerPayout: true }));
     setLoading(true);
     setFeedback("");
     try {
@@ -117,6 +129,7 @@ export default function PayoutsPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to trigger payout");
     } finally {
+      setActionLoading((prev) => ({ ...prev, triggerPayout: false }));
       setLoading(false);
     }
   };
@@ -138,8 +151,8 @@ export default function PayoutsPage() {
         <article className="card rounded-[1.75rem] p-6 space-y-3">
           <h2 className="font-semibold">Calculate payout amounts</h2>
           <input className="field" onChange={(e) => setDatasetId(e.target.value)} placeholder="Dataset ID (optional)" value={datasetId} />
-          <button className="btn-secondary" disabled={loading} onClick={() => void calculatePayouts()} type="button">
-            Calculate payouts
+          <button className="btn-secondary" disabled={loading || actionLoading.calculatePayouts} onClick={() => void calculatePayouts()} type="button">
+            {actionLoading.calculatePayouts ? renderLoadingLabel("Calculating...") : "Calculate payouts"}
           </button>
         </article>
 
@@ -147,7 +160,9 @@ export default function PayoutsPage() {
           <h2 className="font-semibold">Trigger payout request</h2>
           <form className="mt-3 space-y-3" onSubmit={triggerPayout}>
             <input className="field" onChange={(e) => setUserId(e.target.value)} placeholder="Contributor user ID" value={userId} />
-            <button className="btn-primary" disabled={loading} type="submit">Generate payout QR</button>
+            <button className="btn-primary" disabled={loading || actionLoading.triggerPayout} type="submit">
+              {actionLoading.triggerPayout ? renderLoadingLabel("Generating...") : "Generate payout QR"}
+            </button>
           </form>
           {requestData ? (
             <div className="mt-4 rounded-xl border border-black/10 bg-white/70 p-4 text-sm">
@@ -163,7 +178,21 @@ export default function PayoutsPage() {
       <article className="card rounded-[1.75rem] p-6">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">Recent transactions</h2>
-          <button className="btn-secondary" disabled={loading} onClick={() => void loadTransactions()} type="button">Refresh</button>
+          <button
+            className="btn-secondary"
+            disabled={loading || actionLoading.refreshTransactions}
+            onClick={async () => {
+              setActionLoading((prev) => ({ ...prev, refreshTransactions: true }));
+              try {
+                await loadTransactions();
+              } finally {
+                setActionLoading((prev) => ({ ...prev, refreshTransactions: false }));
+              }
+            }}
+            type="button"
+          >
+            {actionLoading.refreshTransactions ? renderLoadingLabel("Refreshing...") : "Refresh"}
+          </button>
         </div>
         <div className="space-y-2 max-h-64 overflow-y-auto">
           {transactions.map((tx) => (

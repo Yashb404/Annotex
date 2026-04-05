@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getSession } from "next-auth/react";
 
 import { useAuth } from "@/components/providers/auth-provider";
@@ -88,9 +89,17 @@ export default function EarningsPage() {
   const [claimRequest, setClaimRequest] = useState<PaymentRequest | null>(null);
   const [walletAddress, setWalletAddress] = useState(user?.walletAddress ?? "");
   const [loading, setLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState("");
   const [claimReason, setClaimReason] = useState<string | undefined>(undefined);
   const [pollAttempt, setPollAttempt] = useState(0);
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const request = async <T,>(path: string, init?: RequestInit): Promise<T> => {
     const session = await getSession();
@@ -144,6 +153,7 @@ export default function EarningsPage() {
   };
 
   const claimBatchPayout = async () => {
+    setActionLoading((prev) => ({ ...prev, claimBatchPayout: true }));
     setLoading(true);
     setFeedback("");
     setClaimReason(undefined);
@@ -168,6 +178,7 @@ export default function EarningsPage() {
         setFeedback(message);
       }
     } finally {
+      setActionLoading((prev) => ({ ...prev, claimBatchPayout: false }));
       setLoading(false);
     }
   };
@@ -177,6 +188,9 @@ export default function EarningsPage() {
       return;
     }
 
+    if (!options?.silentPending) {
+      setActionLoading((prev) => ({ ...prev, checkClaimStatus: true }));
+    }
     setLoading(true);
     if (!options?.silentPending) {
       setFeedback("");
@@ -222,6 +236,9 @@ export default function EarningsPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to check claim status");
     } finally {
+      if (!options?.silentPending) {
+        setActionLoading((prev) => ({ ...prev, checkClaimStatus: false }));
+      }
       setLoading(false);
     }
   };
@@ -232,6 +249,7 @@ export default function EarningsPage() {
       return;
     }
 
+    setActionLoading((prev) => ({ ...prev, saveWallet: true }));
     setLoading(true);
     setFeedback("");
 
@@ -246,6 +264,7 @@ export default function EarningsPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to save wallet address");
     } finally {
+      setActionLoading((prev) => ({ ...prev, saveWallet: false }));
       setLoading(false);
     }
   };
@@ -292,8 +311,20 @@ export default function EarningsPage() {
               Claim payouts in batch whenever you want. Waiting can increase payout size as more accepted labels accumulate.
             </p>
           </div>
-          <button className="btn-secondary" disabled={loading} onClick={() => void loadData()} type="button">
-            Refresh
+          <button
+            className="btn-secondary"
+            disabled={loading || actionLoading.refresh}
+            onClick={async () => {
+              setActionLoading((prev) => ({ ...prev, refresh: true }));
+              try {
+                await loadData();
+              } finally {
+                setActionLoading((prev) => ({ ...prev, refresh: false }));
+              }
+            }}
+            type="button"
+          >
+            {actionLoading.refresh ? renderLoadingLabel("Refreshing...") : "Refresh"}
           </button>
         </div>
       </article>
@@ -308,11 +339,11 @@ export default function EarningsPage() {
 
           <button
             className="btn-primary mt-4"
-            disabled={loading || !walletAddress.trim() || !pending?.totalPendingCount}
+            disabled={loading || actionLoading.claimBatchPayout || !walletAddress.trim() || !pending?.totalPendingCount}
             onClick={() => void claimBatchPayout()}
             type="button"
           >
-            Claim all pending in batch
+            {actionLoading.claimBatchPayout ? renderLoadingLabel("Creating claim...") : "Claim all pending in batch"}
           </button>
 
           {!walletAddress.trim() ? (
@@ -366,7 +397,7 @@ export default function EarningsPage() {
             value={walletAddress}
           />
           <button className="btn-secondary" disabled={loading} onClick={() => void saveWalletAddress()} type="button">
-            Save wallet
+            {actionLoading.saveWallet ? renderLoadingLabel("Saving...") : "Save wallet"}
           </button>
         </div>
       </article>
@@ -387,8 +418,13 @@ export default function EarningsPage() {
           </a>
           <img alt="Claim payout QR" className="mt-3 h-44 w-44 rounded-lg border border-black/10" src={claimRequest.qrCode} />
 
-          <button className="btn-secondary mt-3" disabled={loading} onClick={() => void checkClaimStatus()} type="button">
-            Check payment status
+          <button
+            className="btn-secondary mt-3"
+            disabled={loading || actionLoading.checkClaimStatus}
+            onClick={() => void checkClaimStatus()}
+            type="button"
+          >
+            {actionLoading.checkClaimStatus ? renderLoadingLabel("Checking...") : "Check payment status"}
           </button>
         </article>
       ) : null}

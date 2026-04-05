@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { getSession } from "next-auth/react";
 
 import { useAuth } from "@/components/providers/auth-provider";
@@ -44,6 +45,14 @@ export default function AnalyticsPage() {
   const [performance, setPerformance] = useState<UserPerformance | null>(null);
   const [feedback, setFeedback] = useState("");
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const request = async <T,>(path: string): Promise<T> => {
     const session = await getSession();
@@ -110,7 +119,21 @@ export default function AnalyticsPage() {
             <h1 className="mt-2 font-mono text-3xl font-semibold tracking-[-0.04em]">Analytics</h1>
             <p className="mt-2 text-sm text-muted">Platform and quality metrics for your role.</p>
           </div>
-          <button className="btn-secondary" disabled={loading} onClick={() => void loadAnalytics()} type="button">Refresh</button>
+          <button
+            className="btn-secondary"
+            disabled={loading || refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await loadAnalytics();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
+            type="button"
+          >
+            {refreshing ? renderLoadingLabel("Refreshing...") : "Refresh"}
+          </button>
         </div>
       </article>
 

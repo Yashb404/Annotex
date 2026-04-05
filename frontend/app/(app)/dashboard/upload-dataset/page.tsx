@@ -2,6 +2,7 @@
 
 import { getSession } from "next-auth/react";
 import { FormEvent, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { API_BASE_URL } from "@/lib/constants";
@@ -45,8 +46,16 @@ export default function UploadDatasetPage() {
   const [configMaxLabels, setConfigMaxLabels] = useState("3");
   const [configConsensus, setConfigConsensus] = useState("0.67");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeAction, setActiveAction] = useState<"upload" | "config" | null>(null);
   const [feedback, setFeedback] = useState("");
   const [uploaded, setUploaded] = useState<UploadResponse | null>(null);
+
+  const renderLoadingLabel = (label: string) => (
+    <span className="inline-flex items-center gap-2">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {label}
+    </span>
+  );
 
   const optionsAsArray = useMemo(
     () =>
@@ -79,6 +88,7 @@ export default function UploadDatasetPage() {
     }
 
     setIsSubmitting(true);
+    setActiveAction("upload");
     setFeedback("");
     setUploaded(null);
 
@@ -148,6 +158,7 @@ export default function UploadDatasetPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Upload failed");
     } finally {
+      setActiveAction(null);
       setIsSubmitting(false);
     }
   };
@@ -169,6 +180,7 @@ export default function UploadDatasetPage() {
     }
 
     setIsSubmitting(true);
+    setActiveAction("config");
     setFeedback("");
 
     try {
@@ -201,6 +213,7 @@ export default function UploadDatasetPage() {
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : "Failed to update payout config");
     } finally {
+      setActiveAction(null);
       setIsSubmitting(false);
     }
   };
@@ -299,7 +312,7 @@ export default function UploadDatasetPage() {
             </label>
 
             <button className="btn-primary" disabled={isSubmitting} type="submit">
-              {isSubmitting ? "Uploading..." : "Upload Dataset"}
+              {activeAction === "upload" ? renderLoadingLabel("Uploading...") : "Upload Dataset"}
             </button>
           </form>
 
@@ -369,7 +382,7 @@ export default function UploadDatasetPage() {
             </div>
 
             <button className="btn-secondary" disabled={isSubmitting} type="submit">
-              {isSubmitting ? "Updating..." : "Update payout config"}
+              {activeAction === "config" ? renderLoadingLabel("Updating...") : "Update payout config"}
             </button>
           </form>
         </article>
