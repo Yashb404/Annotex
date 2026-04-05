@@ -244,6 +244,25 @@ export default function DashboardPage() {
     }, "Pending earnings loaded.");
   };
 
+  const fetchPendingPayoutsSilent = async () => {
+    const data = await request<PendingPayoutSummary>("/payouts/pending");
+    setPendingPayoutSummary(data);
+  };
+
+  const fetchDatasets = async () => {
+    await withFeedback(async () => {
+      const data = await request<{ datasets: DatasetSummary[] }>("/datasets?limit=25");
+      setDatasets(data.datasets ?? []);
+    }, "Datasets loaded.");
+  };
+
+  const deleteDataset = async (dataset: DatasetSummary) => {
+    await withFeedback(async () => {
+      await requestVoid(`/datasets/${dataset.id}`, { method: "DELETE" });
+      await fetchDatasets();
+    }, "Dataset deleted successfully.");
+  };
+
   const createProjectFundingRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
