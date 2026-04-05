@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Loader2 } from "lucide-react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { AdminOnly, ContributorOnly, ValidatorOnly } from "@/components/rbac";
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   const [labelValue, setLabelValue] = useState<string>("");
   const [walletAddress, setWalletAddress] = useState<string>(user?.walletAddress ?? "");
   const [isBusy, setIsBusy] = useState(false);
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [feedback, setFeedback] = useState<string>("");
   const [newTaskTitle, setNewTaskTitle] = useState<string>("");
   const [newTaskDescription, setNewTaskDescription] = useState<string>("");
@@ -150,6 +152,16 @@ export default function DashboardPage() {
       setFeedback(error instanceof Error ? error.message : "Operation failed");
     } finally {
       setIsBusy(false);
+    }
+  };
+
+  const runWithActionLoader = async (key: string, action: () => Promise<void>) => {
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
+
+    try {
+      await action();
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
     }
   };
 
@@ -406,17 +418,65 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Admin Action Buttons */}
           <div className="grid gap-4 md:grid-cols-4">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Fetch all tasks
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.fetchAllTasks}
+              onClick={() => void runWithActionLoader("fetchAllTasks", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.fetchAllTasks ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Fetch all tasks"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              View statistics
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewStatistics}
+              onClick={() => void runWithActionLoader("viewStatistics", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.viewStatistics ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View statistics"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              View transactions
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewTransactions}
+              onClick={() => void runWithActionLoader("viewTransactions", fetchTransactions)}
+              type="button"
+            >
+              {actionLoading.viewTransactions ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View transactions"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
-              Manage datasets
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.manageDatasets}
+              onClick={() => void runWithActionLoader("manageDatasets", fetchDatasets)}
+              type="button"
+            >
+              {actionLoading.manageDatasets ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Manage datasets"
+              )}
             </button>
           </div>
 
@@ -494,8 +554,20 @@ export default function DashboardPage() {
                 <h2 className="font-mono text-2xl font-semibold tracking-[-0.04em]">Dataset management</h2>
                 <p className="mt-2 text-sm text-muted">Delete mistaken uploads from here (admin only).</p>
               </div>
-              <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchDatasets} type="button">
-                Refresh datasets
+              <button
+                className="btn-secondary"
+                disabled={!canCallApi || isBusy || actionLoading.refreshDatasets}
+                onClick={() => void runWithActionLoader("refreshDatasets", fetchDatasets)}
+                type="button"
+              >
+                {actionLoading.refreshDatasets ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Refreshing...
+                  </span>
+                ) : (
+                  "Refresh datasets"
+                )}
               </button>
             </div>
 
@@ -600,11 +672,35 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Validator Action Buttons */}
           <div className="grid gap-4 md:grid-cols-2">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Load labels to review
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadLabelsToReview}
+              onClick={() => void runWithActionLoader("loadLabelsToReview", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.loadLabelsToReview ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load labels to review"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              View metrics
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.viewMetrics}
+              onClick={() => void runWithActionLoader("viewMetrics", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.viewMetrics ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "View metrics"
+              )}
             </button>
           </div>
 
@@ -680,17 +776,65 @@ export default function DashboardPage() {
         <div className="space-y-5">
           {/* Contributor Action Buttons */}
           <div className="grid gap-4 md:grid-cols-4">
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTasks} type="button">
-              Refresh tasks
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.refreshTasks}
+              onClick={() => void runWithActionLoader("refreshTasks", fetchTasks)}
+              type="button"
+            >
+              {actionLoading.refreshTasks ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Refreshing...
+                </span>
+              ) : (
+                "Refresh tasks"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchUserPerformance} type="button">
-              Load performance
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadPerformance}
+              onClick={() => void runWithActionLoader("loadPerformance", fetchUserPerformance)}
+              type="button"
+            >
+              {actionLoading.loadPerformance ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load performance"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchPendingPayouts} type="button">
-              Pending earnings
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.pendingEarnings}
+              onClick={() => void runWithActionLoader("pendingEarnings", fetchPendingPayouts)}
+              type="button"
+            >
+              {actionLoading.pendingEarnings ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Pending earnings"
+              )}
             </button>
-            <button className="btn-secondary" disabled={!canCallApi || isBusy} onClick={fetchTransactions} type="button">
-              Load transactions
+            <button
+              className="btn-secondary"
+              disabled={!canCallApi || isBusy || actionLoading.loadTransactions}
+              onClick={() => void runWithActionLoader("loadTransactions", fetchTransactions)}
+              type="button"
+            >
+              {actionLoading.loadTransactions ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading...
+                </span>
+              ) : (
+                "Load transactions"
+              )}
             </button>
           </div>
 
