@@ -1,21 +1,100 @@
 'use client';
 
-import { useParams } from 'next/navigation';
-import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { getSession } from 'next-auth/react';
-import { useTaskLabels, useSubmitLabel } from '@/hooks/use-labels';
-import type { Task } from '@/hooks/use-tasks';
+import { SubmissionResult } from '@/components/label-submission-feedback';
 import { LabelSubmitForm } from '@/components/label-submit-form';
-import { SubmissionFeedback, SubmissionResult } from '@/components/label-submission-feedback';
-import { usePermissions } from '@/components/rbac/use-permissions';
 import { useAuth } from '@/components/providers/auth-provider';
-import { API_BASE_URL } from '@/lib/constants';
+import { usePermissions } from '@/components/rbac/use-permissions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { useSubmitLabel, useTaskLabels } from '@/hooks/use-labels';
+import type { Task } from '@/hooks/use-tasks';
+import { API_BASE_URL } from '@/lib/constants';
 import { formatDistanceToNow } from 'date-fns';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { getSession } from 'next-auth/react';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+
+function getApiOrigin(): string {
+  try {
+    return new URL(API_BASE_URL).origin;
+  } catch {
+    return API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+  }
+}
+
+function parseRawData(rawData: unknown): unknown {
+  if (typeof rawData !== 'string') {
+    return rawData;
+  }
+
+  const trimmed = rawData.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+    return rawData;
+  }
+
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return rawData;
+  }
+}
+
+function getRecordImagePath(rawData: unknown): string | null {
+  const normalized = parseRawData(rawData);
+  if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+    return null;
+  }
+
+  const record = normalized as Record<string, unknown>;
+  const candidateKeys = ['imagePath', 'image_path', 'filePath', 'file_path', 'image', 'url'];
+
+  for (const key of candidateKeys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+
+  return null;
+}
+
+interface TaskRecord {
+  id: string;
+  recordNumber: number;
+  rawData: unknown;
+}
+
+function extractRecordText(rawData: unknown): string {
+  const normalized = parseRawData(rawData);
+
+  if (typeof normalized === 'string') {
+    return normalized;
+  }
+
+  if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
+    return 'No record content available for this task yet.';
+  }
+
+  const record = normalized as Record<string, unknown>;
+  const preferredKeys = ['text', 'content', 'sentence', 'review', 'message', 'description'];
+
+  for (const key of preferredKeys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value;
+    }
+  }
+
+  const firstString = Object.values(record).find((value) => typeof value === 'string' && value.trim());
+  if (typeof firstString === 'string') {
+    return firstString;
+  }
+
+  return JSON.stringify(record, null, 2);
+}
 
 /**
  * TaskDetailsPage - Detailed view of a single task with label submission
@@ -26,6 +105,7 @@ export default function TaskDetailsPage() {
   const { accessToken } = useAuth();
 
   const [task, setTask] = useState<Task | null>(null);
+  const [taskRecords, setTaskRecords] = useState<TaskRecord[]>([]);
   const [tasksLoading, setTasksLoading] = useState(true);
   const [taskError, setTaskError] = useState<string | null>(null);
 
@@ -71,6 +151,24 @@ export default function TaskDetailsPage() {
         }
 
         setTask(payload.data);
+
+        const recordsResponse = await fetch(`${API_BASE_URL}/tasks/${taskId}/records`, {
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (recordsResponse.ok) {
+          const recordsPayload = (await recordsResponse.json()) as {
+            success: boolean;
+            data?: { records?: TaskRecord[] };
+          };
+
+          if (recordsPayload.success) {
+            setTaskRecords(recordsPayload.data?.records ?? []);
+          }
+        }
       } catch (error) {
         setTask(null);
         setTaskError(error instanceof Error ? error.message : 'Failed to load task');
@@ -111,6 +209,14 @@ export default function TaskDetailsPage() {
 
   const canSubmitLabel = isContributor() || isValidator();
   const isAcceptingSubmissions = task.status === 'pending' || task.status === 'in_progress';
+  const activeRecord = task.record ?? taskRecords[0];
+  const labelOptions = Array.isArray(task.dataset?.labelOptions)
+    ? (task.dataset?.labelOptions.filter((option): option is string => typeof option === 'string'))
+    : [];
+  const activeRecordImagePath = getRecordImagePath(activeRecord?.rawData);
+  const activeRecordImageUrl = activeRecordImagePath && !activeRecordImagePath.startsWith('http') && !activeRecordImagePath.startsWith('data:')
+    ? `${getApiOrigin()}/uploads/${activeRecordImagePath.replace(/^\/+/, '')}`
+    : activeRecordImagePath;
 
   return (
     <div className="space-y-8">
@@ -169,6 +275,31 @@ export default function TaskDetailsPage() {
             </>
           )}
         </div>
+      </div>
+
+      {/* Record Content */}
+      <div className="rounded-lg border p-6 space-y-3">
+        <h2 className="text-xl font-semibold">Data To Label</h2>
+        {activeRecord ? (
+          <>
+            <p className="text-xs font-medium uppercase text-gray-500">Record #{activeRecord.recordNumber}</p>
+            {activeRecordImageUrl ? (
+              <div className="overflow-hidden rounded-md border border-gray-200 bg-gray-50">
+                <img
+                  alt={`Record ${activeRecord.recordNumber}`}
+                  className="mx-auto max-h-[480px] w-full object-contain bg-white"
+                  src={activeRecordImageUrl}
+                />
+              </div>
+            ) : (
+              <div className="rounded-md border border-gray-200 bg-gray-50 p-4">
+                <p className="whitespace-pre-wrap text-gray-800">{extractRecordText(activeRecord.rawData)}</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-gray-600">No record payload found for this task.</p>
+        )}
       </div>
 
       {/* Label Progress */}
@@ -257,6 +388,8 @@ export default function TaskDetailsPage() {
             <LabelSubmitForm
               taskId={taskId}
               taskTitle={task.title}
+              labelType={task.dataset?.labelType}
+              labelOptions={labelOptions}
               onSuccess={() => {
                 setShowForm(false);
                 setShowResult(true);

@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
 import { apiClient, ApiError } from '@/lib/api-client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export interface Task {
   id: string;
@@ -18,7 +18,18 @@ export interface Task {
   completedAt?: string;
   datasetId: string;
   assignedToId?: string;
-  dataset?: { id: string; name: string };
+  dataset?: {
+    id: string;
+    name: string;
+    labelType?: string;
+    labelOptions?: unknown;
+    labelSchema?: unknown;
+  };
+  record?: {
+    id: string;
+    recordNumber: number;
+    rawData: unknown;
+  };
   assignedTo?: { id: string; name: string };
   labels?: Label[];
 }

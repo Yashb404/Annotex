@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
 import { getSession } from "next-auth/react";
+import { FormEvent, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/providers/auth-provider";
 import { API_BASE_URL } from "@/lib/constants";
@@ -148,8 +148,8 @@ export default function UploadDatasetPage() {
       <article className="card rounded-[1.75rem] p-6">
         <p className="eyebrow text-xs text-muted">Validator Pipeline</p>
         <h1 className="mt-2 font-mono text-3xl font-semibold tracking-[-0.04em]">Upload Dataset With Budget</h1>
-        <p className="mt-2 text-sm text-muted">
-          Upload CSV/JSON records, define label schema, and lock the total SOL budget to auto-calculate reward per record.
+              <p className="mt-2 text-sm text-muted">
+          Upload CSV, JSON, image files, or image bundles (.zip), define label schema, and lock the total SOL budget to auto-calculate reward per record.
         </p>
       </article>
 
@@ -218,7 +218,7 @@ export default function UploadDatasetPage() {
             </div>
 
             <input
-              accept=".csv,.json,.jpg,.jpeg,.png,.gif"
+              accept=".csv,.json,.zip,.jpg,.jpeg,.png,.gif,.webp"
               className="field"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
               type="file"

@@ -1,13 +1,23 @@
+import { execFileSync } from 'child_process';
 import { parse } from 'csv-parse/sync';
 import fs from 'fs';
 import path from 'path';
+import { config } from '../config/index.js';
 import { logger } from '../config/logger.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { DatasetFormat } from '../types/index.js';
 
 export class DatasetService {
-  private parseInputFile(filePath: string, format: DatasetFormat): Array<Record<string, unknown>> {
+  private getUploadRoot(): string {
+    return path.resolve(config.upload.uploadPath);
+  }
+
+  private toRelativeUploadPath(targetPath: string): string {
+    return path.relative(this.getUploadRoot(), targetPath).split(path.sep).join('/');
+  }
+
+  private parseStructuredFile(filePath: string, format: DatasetFormat): Array<Record<string, unknown>> {
     if (format === DatasetFormat.CSV) {
       const fileContent = fs.readFileSync(filePath, 'utf-8');
       return parse(fileContent, { columns: true, skip_empty_lines: true }) as Array<Record<string, unknown>>;
@@ -23,6 +33,105 @@ export class DatasetService {
     }
 
     return [{ filePath }];
+  }
+
+  private isImageFile(filePath: string): boolean {
+    return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg'].includes(path.extname(filePath).toLowerCase());
+  }
+
+  private findFilesRecursively(directory: string): string[] {
+    const entries = fs.readdirSync(directory, { withFileTypes: true });
+    return entries.flatMap((entry) => {
+      const entryPath = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        return this.findFilesRecursively(entryPath);
+      }
+
+      return [entryPath];
+    });
+  }
+
+  private findManifestFile(directory: string): string | null {
+    const preferredNames = ['manifest.csv', 'manifest.json', 'dataset.csv', 'dataset.json', 'records.csv', 'records.json'];
+    const files = this.findFilesRecursively(directory);
+    const preferred = files.find((file) => preferredNames.includes(path.basename(file).toLowerCase()));
+    if (preferred) {
+      return preferred;
+    }
+
+    return files.find((file) => ['.csv', '.json'].includes(path.extname(file).toLowerCase())) ?? null;
+  }
+
+  private parseImageRecord(record: Record<string, unknown>, baseDirectory: string): Record<string, unknown> {
+    const normalizedRecord = { ...record };
+    const candidateKeys = ['imagePath', 'image_path', 'filePath', 'file_path', 'image', 'path', 'filename', 'fileName'];
+
+    for (const key of candidateKeys) {
+      const value = normalizedRecord[key];
+      if (typeof value === 'string' && value.trim()) {
+        const resolvedPath = path.isAbsolute(value) ? value : path.resolve(baseDirectory, value);
+        const relativePath = this.toRelativeUploadPath(resolvedPath);
+        normalizedRecord.imagePath = relativePath;
+        normalizedRecord.filePath = relativePath;
+        normalizedRecord.fileName = path.basename(resolvedPath);
+        break;
+      }
+    }
+
+    return normalizedRecord;
+  }
+
+  private parseImageDataset(filePath: string, originalName: string): { records: Array<Record<string, unknown>>; storagePath: string } {
+    const ext = path.extname(filePath).toLowerCase();
+
+    if (ext === '.zip') {
+      const bundleName = `${path.basename(originalName, ext)}-${Date.now()}-${Math.round(Math.random() * 1E9)}`;
+      const extractDir = fs.mkdtempSync(path.join(this.getUploadRoot(), `${bundleName}-`));
+
+      execFileSync('unzip', ['-oq', filePath, '-d', extractDir], { stdio: 'ignore' });
+
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+
+      const manifestFile = this.findManifestFile(extractDir);
+      if (manifestFile) {
+        const manifestFormat = path.extname(manifestFile).toLowerCase() === '.json' ? DatasetFormat.JSON : DatasetFormat.CSV;
+        const manifestRecords = this.parseStructuredFile(manifestFile, manifestFormat);
+
+        return {
+          storagePath: extractDir,
+          records: manifestRecords.map((record) => this.parseImageRecord(record, path.dirname(manifestFile))),
+        };
+      }
+
+      const imageFiles = this.findFilesRecursively(extractDir).filter((entry) => this.isImageFile(entry));
+      if (imageFiles.length === 0) {
+        throw new AppError('Image archive does not contain any supported image files', 400);
+      }
+
+      return {
+        storagePath: extractDir,
+        records: imageFiles.map((imagePath, index) => ({
+          record_id: index + 1,
+          imagePath: this.toRelativeUploadPath(imagePath),
+          fileName: path.basename(imagePath),
+        })),
+      };
+    }
+
+    if (!this.isImageFile(filePath)) {
+      throw new AppError('Unsupported image file format', 400);
+    }
+
+    return {
+      storagePath: filePath,
+      records: [{
+        record_id: 1,
+        imagePath: this.toRelativeUploadPath(filePath),
+        fileName: path.basename(filePath),
+      }],
+    };
   }
 
   /**
@@ -81,7 +190,7 @@ export class DatasetService {
       format = DatasetFormat.CSV;
     } else if (ext === '.json') {
       format = DatasetFormat.JSON;
-    } else if (['.jpg', '.jpeg', '.png', '.gif'].includes(ext)) {
+    } else if (['.jpg', '.jpeg', '.png', '.gif', '.webp', '.zip'].includes(ext)) {
       format = DatasetFormat.IMAGE;
     } else {
       throw new AppError('Unsupported file format', 400);
@@ -90,9 +199,17 @@ export class DatasetService {
     // Parse file to get records and schema.
     let records: Array<Record<string, unknown>> = [];
     let schema = null;
+    let storagePath = file.path;
 
     try {
-      records = this.parseInputFile(file.path, format);
+      if (format === DatasetFormat.IMAGE) {
+        const imageDataset = this.parseImageDataset(file.path, file.originalname);
+        records = imageDataset.records;
+        storagePath = imageDataset.storagePath;
+      } else {
+        records = this.parseStructuredFile(file.path, format);
+      }
+
       if (records.length > 0) {
         schema = Object.keys(records[0]);
       }
@@ -115,7 +232,7 @@ export class DatasetService {
           name,
           description,
           format,
-          filePath: file.path,
+          filePath: storagePath,
           totalRecords,
           schema: schema ?? undefined,
           labelType: options?.labelType ?? 'text',
@@ -193,7 +310,12 @@ export class DatasetService {
     // Delete physical file
     try {
       if (fs.existsSync(dataset.filePath)) {
-        fs.unlinkSync(dataset.filePath);
+        const fileStats = fs.statSync(dataset.filePath);
+        if (fileStats.isDirectory()) {
+          fs.rmSync(dataset.filePath, { recursive: true, force: true });
+        } else {
+          fs.unlinkSync(dataset.filePath);
+        }
       }
     } catch (error) {
       logger.error('Error deleting dataset file:', error);

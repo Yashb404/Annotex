@@ -3,6 +3,7 @@ import cors from 'cors';
 import express, { Application, Request, Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import path from 'path';
 import swaggerUi from 'swagger-ui-express';
 import { config } from './config/index.js';
 import { morganStream } from './config/logger.js';
@@ -17,7 +18,11 @@ import routes from './routes/index.js';
  */
 export function initializeApp(app: Application): void {
   // Security middleware
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   
   // CORS configuration
   app.use(cors({
@@ -28,6 +33,9 @@ export function initializeApp(app: Application): void {
 
   // Compression middleware
   app.use(compression());
+
+  // Serve uploaded datasets and extracted image assets
+  app.use('/uploads', express.static(path.resolve(config.upload.uploadPath)));
 
   // Body parsing middleware
   app.use(express.json({ limit: '10mb' }));

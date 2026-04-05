@@ -30,7 +30,7 @@ const storage = multer.diskStorage({
  */
 const fileFilter = (_req: any, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
   // Allowed file extensions
-  const allowedExts = ['.csv', '.json', '.jpg', '.jpeg', '.png', '.gif'];
+  const allowedExts = ['.csv', '.json', '.zip', '.jpg', '.jpeg', '.png', '.gif', '.webp'];
   const ext = path.extname(file.originalname).toLowerCase();
 
   if (allowedExts.includes(ext)) {
