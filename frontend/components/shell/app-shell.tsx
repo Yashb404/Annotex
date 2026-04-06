@@ -103,11 +103,11 @@ export function AppShell({
                     <Link
                       key={item.href}
                       className={`block rounded-[1.25rem] px-4 py-3 transition ${
-                        active ? "bg-brand text-white shadow-lg shadow-brand/20" : "bg-white/55 text-foreground hover:bg-white/80"
+                        active ? "bg-brand shadow-lg shadow-brand/20" : "bg-white/55 text-foreground hover:bg-white/80"
                       }`}
                       href={item.href}
                     >
-                      <div className="font-semibold">{item.label}</div>
+                      <div className={`font-semibold ${active ? "text-white" : "text-foreground"}`}>{item.label}</div>
                       <div className={`text-sm ${active ? "text-white/80" : "text-muted"}`}>{item.caption}</div>
                     </Link>
                   );
