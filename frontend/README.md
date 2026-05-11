@@ -2,18 +2,16 @@
 
 This is a [Next.js](https://nextjs.org) project for the Annotex frontend.
 
+## Node.js Requirement
+
+Use **Node.js 20.19+** so local development matches the backend engine requirement and the `node:20-alpine` Docker image used by the project.
+
 ## Getting Started
 
 First, run the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.

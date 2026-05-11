@@ -17,7 +17,7 @@ Production-ready backend for the Annotex data labeling platform built with Node.
 
 ## Tech Stack
 
-- **Runtime**: Node.js 18+
+- **Runtime**: Node.js 20.19+
 - **Language**: TypeScript
 - **Framework**: Express.js
 - **Database**: PostgreSQL with Prisma ORM
@@ -56,7 +56,7 @@ backend/
 
 ### Prerequisites
 
-- Node.js >= 18.0.0
+- Node.js >= 20.19.0
 - PostgreSQL >= 13
 - Redis (optional, for queue management)
 
@@ -79,7 +79,7 @@ cp .env.example .env
 2. Run database migrations:
 
 ```bash
-npm run migration:run
+npm run prisma:migrate
 ```
 
 1. Start development server:

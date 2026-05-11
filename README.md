@@ -41,6 +41,29 @@ The platform follows a modular three-tier architecture (Presentation, Applicatio
 
 ---
 
+## Node.js In This Project
+
+Node.js is used as the runtime and tooling layer for every JavaScript/TypeScript part of Annotex:
+
+- **Backend runtime:** The API is an Express application that runs on Node.js and starts from [`backend/src/server.ts`](/home/yash/Desktop/Coding/annotex/backend/src/server.ts).
+- **Frontend runtime/build system:** The web app is a Next.js application that uses Node.js for the dev server, production server, and build pipeline.
+- **Package management:** `npm` installs dependencies and runs project scripts from the root, frontend, and backend `package.json` files.
+- **TypeScript execution:** Development commands use Node-based tools such as `tsx`, `nodemon`, and `tsc`.
+- **Testing and data tooling:** Backend tests run through Node/Jest, and Prisma CLI commands also execute in the Node environment.
+- **Containers:** Both Dockerfiles use `node:20-alpine`, so Docker development and production builds are also standardized around Node 20.
+
+### Common Node-Powered Commands
+
+- Root workspace: `npm run dev`, `npm run build`, `npm run test`
+- Backend: `npm run dev`, `npm run build`, `npm start`, `npm run prisma:generate`
+- Frontend: `npm run dev`, `npm run build`, `npm run start`
+
+### Required Version
+
+Use **Node.js 20.19+** for local development. That matches the backend engine requirement and the Node 20 Docker images used by both services.
+
+---
+
 ##  Core Workflow
 
 1.  **Task Creation:** Admins upload data and set validation rules/rewards.
@@ -67,7 +90,8 @@ The system uses a normalized PostgreSQL schema designed for integrity and effici
 
 ### Prerequisites
 * Docker & Docker Compose
-* Node.js 18+ (for local frontend/backend development)
+* Node.js 20.19+ (for local frontend/backend development)
+* npm 9+ recommended
 
 ### Quick Start
 
