@@ -22,7 +22,7 @@ Annotex solves these challenges by allowing contributors to perform labeling tas
 * **Dataset Management:** Upload datasets in various formats (CSV, JSON, Images) and define labeling parameters.
 * **Automated Validation:** Implement majority voting with configurable acceptance thresholds and consensus rules.
 * **Quality Monitoring:** Visualize inter-annotator agreement and overall dataset reliability.
-* **Batch Payments:** Execute bulk payouts via blockchain transactions to ensure timely compensation.
+* **Batch Payments:** Execute bulk payouts via blockchain transactions to ensure timely compensation
 
 ---
 
